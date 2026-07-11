@@ -118,6 +118,21 @@ def qolip(data,user):
     un="@"+user.username if user.username else "username korsatilmagan"
     return("📋 YANGI BUYURTMA\n━━━━━━━━━━━━━━━━━━━━━━━━\n📅 Buyurtma sanasi: "+data["buyurtma_sana"]+"\n🚚 Yetkazib berish: "+data["yetkazish_sana"]+" | ⏰ "+data["yetkazish_vaqt"]+"\n━━━━━━━━━━━━━━━━━━━━━━━━\n🏪 Kafe nomi: "+data["kafe_nomi"]+"\n👤 Mijoz: "+data["mijoz_nomi"]+"\n📍 Manzil: "+data["manzil"]+"\n📞 Telefon: "+data["telefon"]+"\n━━━━━━━━━━━━━━━━━━━━━━━━\n🛒 Buyurtma tarkibi:\n"+data["buyurtma"]+"\n━━━━━━━━━━━━━━━━━━━━━━━━\n💳 Tolov turi: "+data["tolov"]+"\n━━━━━━━━━━━━━━━━━━━━━━━━\n🤖 Yuboruvchi: "+user.first_name+" ("+un+")")
 
+async def niyat_aniqlash(matn):
+    try:
+        response=openai_client.chat.completions.create(
+            model="gpt-3.5-turbo",
+            messages=[
+                {"role":"system","content":"Foydalanuvchi xabarini tahlil qiling. Agar u buyurtma bermoqchi, zakaz qoldirmoqchi, mahsulot sotib olmoqchi bo'lsa (masalan: 'buyurtma bermoqchiman', 'zakaz berish kk', 'menga goshtdan kerak', 'tovuq fille kerak edi', 'sotib olmoqchiman' va h.k.) — faqat 'HA' deb javob bering. Aks holda (oddiy savol, salomlashish, narx so'rash va h.k. bo'lsa) — faqat 'YOQ' deb javob bering. Boshqa hech narsa yozmang."},
+                {"role":"user","content":matn}
+            ],
+            max_tokens=5
+        )
+        return "HA" in response.choices[0].message.content.upper()
+    except Exception as e:
+        print(e)
+        return False
+
 async def ai_javob(savol):
     try:
         response=openai_client.chat.completions.create(
@@ -153,11 +168,12 @@ async def mijoz_turi(u,c):
             c.user_data["telefon"]=mijoz["telefon"]
             c.user_data["kafe_nomi"]=mijoz.get("kafe_nomi","")
         c.user_data["buyurtma_sana"]=bugun()
-        await u.message.reply_text("👋 Assalomu alaykum!\n\nBuyurtmangizni rasmiylashtirish boshlanди.\n\n📅 Buyurtma sanasi: "+bugun()+" ✅\n\n🚚 Yetkazib berish sanasini kiriting:\n(Masalan: "+ertaga()+")",reply_markup=ReplyKeyboardRemove())
+        await u.message.reply_text("👋 Assalomu alaykum!\n\nBuyurtmangizni rasmiylashtirish boshlandi.\n\n📅 Buyurtma sanasi: "+bugun()+" ✅\n\n🚚 Yetkazib berish sanasini kiriting:\n(Masalan: "+ertaga()+")",reply_markup=ReplyKeyboardRemove())
         return YETKAZISH_SANA
     elif tanlov=="🆕 Yangi mijoz":
-        await u.message.reply_text("👋 Xush kelibsiz!\n\nHalol Meat House haqida savollaringizni bering! 😊\n\nMahsulotlar, narxlar, yetkazib berish haqida so'rashingiz mumkin.\n\nBuyurtma berish uchun /zakaz yozing.",reply_markup=ReplyKeyboardRemove())
-        return ConversationHandler.END
+        c.user_data["buyurtma_sana"]=bugun()
+        await u.message.reply_text("👋 Xush kelibsiz!\n\n📋 Buyurtma jarayoni boshlandi!\n\n📅 Buyurtma sanasi: "+bugun()+" ✅\n\n🚚 Yetkazib berish sanasini kiriting:\n(Masalan: "+ertaga()+")",reply_markup=ReplyKeyboardRemove())
+        return YETKAZISH_SANA
     else:
         klaviatura=ReplyKeyboardMarkup([["✅ Doimiy mijoz"],["🆕 Yangi mijoz"]],resize_keyboard=True,one_time_keyboard=True)
         await u.message.reply_text("Iltimos, quyidagi tugmalardan birini tanlang:",reply_markup=klaviatura)
@@ -266,6 +282,18 @@ async def bekor(u,c):
 async def xabar(u,c):
     user=u.effective_user
     savol=u.message.text
+    if await niyat_aniqlash(savol):
+        mijoz=mo(user.id);m=ml();uid=str(user.id)
+        if uid not in m:m[uid]={}
+        m[uid]["chat_id"]=u.effective_chat.id;ms(m)
+        if mijoz.get("mijoz_nomi"):
+            c.user_data["mijoz_nomi"]=mijoz["mijoz_nomi"]
+            c.user_data["manzil"]=mijoz["manzil"]
+            c.user_data["telefon"]=mijoz["telefon"]
+            c.user_data["kafe_nomi"]=mijoz.get("kafe_nomi","")
+        c.user_data["buyurtma_sana"]=bugun()
+        await u.message.reply_text("📋 Albatta! Buyurtma jarayoni boshlandi!\n\n📅 Buyurtma sanasi: "+bugun()+" ✅\n\n🚚 Yetkazib berish sanasini kiriting:\n(Masalan: "+ertaga()+")")
+        return YETKAZISH_SANA
     javob=await ai_javob(savol)
     suhbat_saqlash(user.id,"@"+user.username if user.username else user.first_name,savol,javob)
     await u.message.reply_text(javob)
@@ -273,7 +301,7 @@ async def xabar(u,c):
 def main():
     app=ApplicationBuilder().token(TOKEN).build()
     conv=ConversationHandler(
-        entry_points=[CommandHandler("start",start),CommandHandler("zakaz",zb)],
+        entry_points=[CommandHandler("start",start),CommandHandler("zakaz",zb),MessageHandler(filters.TEXT&~filters.COMMAND,xabar)],
         states={
             MIJOZ_TURI:[MessageHandler(filters.TEXT&~filters.COMMAND,mijoz_turi)],
             YETKAZISH_SANA:[MessageHandler(filters.TEXT&~filters.COMMAND,ys)],
@@ -290,7 +318,6 @@ def main():
     app.add_handler(conv)
     app.add_handler(CommandHandler("oxirgi",ox))
     app.add_handler(CallbackQueryHandler(qt,pattern="^qabul:"))
-    app.add_handler(MessageHandler(filters.TEXT&~filters.COMMAND,xabar))
     app.job_queue.run_daily(eslatma,time=time(hour=20,minute=0),name="eslatma")
     print("Bot ishga tushdi!")
     app.run_polling()
