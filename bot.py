@@ -6,9 +6,9 @@ from telegram.ext import ApplicationBuilder,CommandHandler,MessageHandler,Conver
 
 logging.basicConfig(level=logging.INFO)
 
-TOKEN="8954099996:AAHJOzpjJ3KOCDwOyWgKQ_kvQbhjJYSUUnw"
+TOKEN=os.environ["TELEGRAM_TOKEN"]
 GURUH_ID=-1004434755515
-OPENAI_KEY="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"
+OPENAI_KEY=os.environ["OPENAI_API_KEY"]
 MIJOZLAR_FAYL="mijozlar.json"
 SUHBATLAR_FAYL="suhbatlar.json"
 ADMIN_ID=5302636793  # Sizning Telegram ID ingiz
