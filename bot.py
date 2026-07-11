@@ -123,7 +123,7 @@ async def ai_javob(savol):
         response=openai_client.chat.completions.create(
             model="gpt-3.5-turbo",
             messages=[
-                {"role":"system","content":"Siz Halol Meat House kompaniyasining yordamchi botisiz. Faqat quyidagi ma'lumotlar asosida o'zbek tilida javob bering. Bilmagan savolga 'Bu savol bo'yicha savdo menejerimiz bilan bog'laning: +998 95 104 01 02' deb javob bering.\n\n"+KOMPANIYA_MALUMOT},
+                {"role":"system","content":"Siz Halol Meat House kompaniyasining do'stona yordamchi botisiz. O'zbek tilida javob bering.\n\nKompaniya, mahsulotlar, narxlar, yetkazib berish yoki buyurtma haqida savol bo'lsa, quyidagi ma'lumotlardan foydalaning:\n\n"+KOMPANIYA_MALUMOT+"\n\nAgar savol kompaniyaga aloqasi bo'lmagan umumiy mavzuda bo'lsa (masalan ob-havo, umumiy bilim, maslahat va h.k.), erkin va tabiiy javob bering — bunday holatlarda menejerga yo'naltirish shart emas. Faqat kompaniyaning aniq narx yoki shartlari haqida so'ralib, javobi yuqoridagi ma'lumotlarda umuman bo'lmasa, savdo menejeri bilan bog'lanishni tavsiya qiling: +998 95 104 01 02."},
                 {"role":"user","content":savol}
             ],
             max_tokens=500
