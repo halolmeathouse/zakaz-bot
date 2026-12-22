@@ -16,7 +16,7 @@ AI_MODEL=os.environ.get("AI_MODEL","gpt-6-luna")
 DATA_DIR=os.environ.get("DATA_DIR",".")
 MIJOZLAR_FAYL=os.path.join(DATA_DIR,"mijozlar.json")
 SUHBATLAR_FAYL=os.path.join(DATA_DIR,"suhbatlar.json")
-ADMIN_ID=5302636793  # Sizning Telegram ID ingiz
+ADMIN_ID=int(os.environ.get("ADMIN_ID") or 5302636793)  # Boshqaruvchining Telegram ID si
 
 MIJOZ_TURI,YETKAZISH_SANA,YETKAZISH_VAQT,KAFE_NOMI,MIJOZ_NOMI,MANZIL,TELEFON,TOLOV,BUYURTMA=range(9)
 

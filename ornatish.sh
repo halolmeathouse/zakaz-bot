@@ -23,14 +23,14 @@ install -d -o zakazbot -g zakazbot -m 700 /var/lib/zakaz-bot
 SOZLAMA=/etc/zakaz-bot.env
 if [ ! -f "$SOZLAMA" ] || [ "${1:-}" = kalit ]; then
   # Yozilgan narsa ekranda ko'rinmaydi.
-  read -rsp "Telegram bot tokeni (BotFather bergan): " TOKEN; echo
-  read -rsp "OpenAI kaliti (sk-...): " KALIT; echo
+  read -rsp "Telegram bot tokeni (BotFather bergan): " TOKEN; echo; TOKEN=${TOKEN//[[:space:]]/}
+  read -rsp "OpenAI kaliti (sk-...): " KALIT; echo; KALIT=${KALIT//[[:space:]]/}
   [ -n "$TOKEN" ] && [ -n "$KALIT" ] || { echo "Token yoki kalit bo'sh qoldi"; exit 1; }
   ( umask 077
-    printf 'TELEGRAM_TOKEN=%s\nOPENAI_API_KEY=%s\nGURUH_ID=%s\nMAVZU_ID=%s\nDATA_DIR=/var/lib/zakaz-bot\n' \
-      "$TOKEN" "$KALIT" "${GURUH_ID:-}" "${MAVZU_ID:-}" > "$SOZLAMA" )
-  # Bo'sh qatorlar qolmasin: kod o'z qiymatini oladi.
-  sed -i '/=$/d' "$SOZLAMA"
+    { printf 'TELEGRAM_TOKEN=%s\nOPENAI_API_KEY=%s\nDATA_DIR=/var/lib/zakaz-bot\n' "$TOKEN" "$KALIT"
+      for x in GURUH_ID MAVZU_ID ADMIN_ID XOTAM_ID RUXSAT_AKKAUNTLAR; do
+        if [ -n "${!x:-}" ]; then printf '%s=%s\n' "$x" "${!x}"; fi
+      done; } > "$SOZLAMA" )
 fi
 
 cat > /etc/systemd/system/zakaz-bot.service <<EOF
