@@ -43,3 +43,10 @@ Sotuv guruhi a'zolari xodim hisoblanadi, qolganlar mijoz. Mijoz guruhida bot faq
 - Lichkadagi yozishmalar zakazni tushunish uchun OpenAI'ga yuboriladi, 16 xonali karta raqamlari oldin yashiriladi. Xodimlar chatini ulash sozlamasida chiqarib qo'ying.
 
 Testlar: `pip install pytest && python -m pytest`
+
+## Ubuntu serverga o'rnatish
+```
+curl -fsSLO https://raw.githubusercontent.com/halolmeathouse/zakaz-bot/lichka-zakaz/ornatish.sh
+GURUH_ID=... MAVZU_ID=... bash ornatish.sh
+```
+Bot tokeni va OpenAI kalitini serverning o'zida so'raydi. Keyingi safar `bash ornatish.sh` botni yangilaydi, `journalctl -u zakaz-bot -n 50` esa jurnalini ko'rsatadi.
