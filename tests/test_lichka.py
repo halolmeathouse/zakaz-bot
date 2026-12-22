@@ -1,0 +1,154 @@
+import asyncio, json, os, sys
+from types import SimpleNamespace as N
+from unittest.mock import AsyncMock
+import pytest
+from telegram import Bot, Update
+from telegram.ext import ApplicationBuilder, MessageHandler, filters
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
+import lichka as L
+
+GURUH, ADMIN, EGA, MIJOZ = -100500, 1, 77, 900
+KALIT = f"{EGA}:{MIJOZ}"
+
+
+def z(**k):
+    return {**dict(mijoz="", telefon="", manzil="", yetkazish="", tolov="", izoh="",
+                   mahsulotlar=[{"nomi": "Donar 70/30% go'sht", "miqdor": "20 kg"}]), **k}
+
+
+class AI:
+    def __init__(self):
+        self.navbat, self.sorov = [], []
+        self.chat = N(completions=N(create=self.create))
+        self.audio = N(transcriptions=N(create=AsyncMock(return_value=N(text="yigirma kilo donar"))))
+
+    async def create(self, **k):
+        self.sorov.append(k)
+        x = self.navbat.pop(0)
+        if isinstance(x, Exception):
+            raise x
+        return N(choices=[N(message=N(content=json.dumps(x)))])
+
+
+@pytest.fixture
+def s(tmp_path, monkeypatch):
+    monkeypatch.setattr(L, "KUTISH", 0.03)
+    ai = AI()
+    l = L.Lichka(GURUH, ADMIN, "narxlar", "m", "k", str(tmp_path), ai=ai)
+    l.d["egalar"] = [EGA]
+    bot = AsyncMock()
+    ids = iter(range(10, 99))
+    bot.send_message.side_effect = lambda *a, **k: N(message_id=next(ids))
+    bot.get_business_connection.return_value = N(id="c", user=N(id=EGA), is_enabled=True)
+    return N(l=l, ai=ai, bot=bot, c=N(bot=bot), papka=str(tmp_path))
+
+
+def m(matn="20 kg donar", kim=MIJOZ, **k):
+    return N(**{**dict(business_connection_id="c", sender_business_bot=None, from_user=N(id=kim, is_bot=False),
+             chat=N(id=MIJOZ, full_name="Ali", username="ali"), text=matn, caption=None, voice=None, audio=None,
+             contact=None, location=None), **k})
+
+
+def guruh(s): return [a for a in s.bot.send_message.call_args_list if a.args[0] == GURUH]
+def mijoz(s): return [a for a in s.bot.send_message.call_args_list if a.args[0] == MIJOZ]
+def yur(f): asyncio.run(f())
+
+
+def test_ketma_ket_xabarlar_bitta_zakaz(s):
+    async def f():
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="Telefoningiz?", zakaz=z())]
+        await s.l.xabar(m("salom"), s.c); await s.l.xabar(m("20 kg donar"), s.c)
+        await asyncio.sleep(.1)
+        assert len(s.ai.sorov) == 1 and "salom" in s.ai.sorov[0]["messages"][1]["content"]
+        assert len(guruh(s)) == 1 and "20 kg" in guruh(s)[0].args[1] and "Aniqlash kerak: telefon" in guruh(s)[0].args[1]
+        assert mijoz(s)[0].kwargs["business_connection_id"] == "c"
+    yur(f)
+
+
+def test_ozgarish_tahrirlaydi_qabuldan_keyin_yangi_xabar(s):
+    async def f():
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z()), dict(holat="zakaz_ozgardi", javob="", zakaz=z(telefon="+998")),
+                       dict(holat="zakaz_ozgardi", javob="", zakaz=z(manzil="Chilonzor"))]
+        await s.l.xabar(m(), s.c); await asyncio.sleep(.08)
+        await s.l.xabar(m("+998"), s.c); await asyncio.sleep(.08)
+        assert len(guruh(s)) == 1 and "+998" in s.bot.edit_message_text.call_args.args[0]
+        q = AsyncMock(); q.data = "lqabul:" + KALIT; q.message = N(chat=N(id=GURUH), message_id=10); q.from_user = N(first_name="Bunyod")
+        await s.l.qabul(N(callback_query=q), s.c)
+        assert "qabul qildi" in mijoz(s)[-1].args[1]
+        await s.l.xabar(m("Chilonzor"), s.c); await asyncio.sleep(.08)
+        assert len(guruh(s)) == 2 and "O'ZGARDI" in guruh(s)[1].args[1]
+    yur(f)
+
+
+def test_ai_ishlamasa_ham_guruhga_boradi(s):
+    async def f():
+        s.ai.navbat = [RuntimeError("x")]
+        await s.l.xabar(m("50 kg naggets"), s.c); await asyncio.sleep(.1)
+        assert "50 kg naggets" in guruh(s)[0].args[1] and not mijoz(s)
+    yur(f)
+
+
+def test_menejer_yozsa_bot_jim_lekin_zakaz_boradi(s):
+    async def f():
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="Rahmat", zakaz=z())]
+        await s.l.xabar(m("Assalomu alaykum", kim=EGA), s.c); await s.l.xabar(m(), s.c); await asyncio.sleep(.1)
+        assert guruh(s) and not mijoz(s)
+    yur(f)
+
+
+def test_savol_guruhga_bormaydi(s):
+    async def f():
+        s.ai.navbat = [dict(holat="zakaz_emas", javob="120 000", zakaz=z(mahsulotlar=[]))]
+        await s.l.xabar(m("donar narxi?"), s.c); await asyncio.sleep(.1)
+        assert not guruh(s) and mijoz(s)
+    yur(f)
+
+
+def test_begona_akkaunt_otmaydi(s):
+    async def f():
+        s.l.d["egalar"] = []
+        await s.l.xabar(m(), s.c); await asyncio.sleep(.1)
+        assert not s.ai.sorov and not s.bot.send_message.called
+        await s.l.ulandi(N(id="d", is_enabled=True, user=N(id=5, username="x", full_name="X")), s.bot)
+        assert s.bot.send_message.call_args.args[0] == ADMIN
+        q = AsyncMock(); q.data = "lega:5"; q.from_user = N(id=999)
+        await s.l.ruxsat(N(callback_query=q), s.c)
+        assert s.l.d["egalar"] == []
+    yur(f)
+
+
+def test_bot_ochib_yonsa_davom_etadi(s):
+    async def f():
+        await s.l.xabar(m(), s.c); s.l.vazifa[KALIT].cancel()
+        l2 = L.Lichka(GURUH, ADMIN, "", "m", "k", s.papka, ai=s.ai)
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z())]
+        await l2.davom(N(bot=s.bot)); await asyncio.sleep(.1)
+        assert len(guruh(s)) == 1
+    yur(f)
+
+
+def test_ovoz_belgilanadi(s):
+    async def f():
+        v = AsyncMock(); v.get_file.return_value.download_as_bytearray.return_value = bytearray(b"x")
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z())]
+        await s.l.xabar(m(None, voice=v), s.c); await asyncio.sleep(.1)
+        assert "yigirma kilo" in s.ai.sorov[0]["messages"][1]["content"] and "Ovozli" in guruh(s)[0].args[1]
+    yur(f)
+
+
+def test_haqiqiy_update_eski_rejimga_otmaydi(s, monkeypatch):
+    """Telegram JSON'i PTB orqali o'tadi va eski handler ishga tushmaydi."""
+    async def f():
+        app = ApplicationBuilder().token("1:a").updater(None).build()
+        eski = AsyncMock()
+        app.add_handler(MessageHandler(filters.TEXT, eski)); s.l.ula(app)
+        app._initialized = True
+        s.l.ulanish["c"] = N(id="c", user=N(id=EGA)); monkeypatch.setattr(s.l, "rejala", lambda *a: None)
+        x = dict(message_id=1, date=0, chat=dict(id=MIJOZ, type="private", first_name="Ali"), text="20 kg donar")
+        x["from"] = dict(id=MIJOZ, is_bot=False, first_name="Ali")
+        await app.process_update(Update.de_json(dict(update_id=1, business_message={**x, "business_connection_id": "c"}), app.bot))
+        assert not eski.called and s.l.d["chatlar"][KALIT]["kutmoqda"]
+        await app.process_update(Update.de_json(dict(update_id=2, message=x), app.bot))
+        assert eski.called
+    yur(f)

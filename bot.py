@@ -1,16 +1,21 @@
 import json,os,logging
 from datetime import datetime,time,timedelta
 from openai import OpenAI
-from telegram import KeyboardButton,ReplyKeyboardMarkup,ReplyKeyboardRemove,InlineKeyboardButton,InlineKeyboardMarkup
+from telegram import Update,KeyboardButton,ReplyKeyboardMarkup,ReplyKeyboardRemove,InlineKeyboardButton,InlineKeyboardMarkup
 from telegram.ext import ApplicationBuilder,CommandHandler,MessageHandler,ConversationHandler,CallbackQueryHandler,filters
 
+from lichka import Lichka
+
 logging.basicConfig(level=logging.INFO)
+logging.getLogger("httpx").setLevel(logging.WARNING)  # httpx logida bot tokeni chiqadi
 
 TOKEN=os.environ["TELEGRAM_TOKEN"]
-GURUH_ID=-1004434755515
+GURUH_ID=int(os.environ.get("GURUH_ID","-1004434755515"))
 OPENAI_KEY=os.environ["OPENAI_API_KEY"]
-MIJOZLAR_FAYL="mijozlar.json"
-SUHBATLAR_FAYL="suhbatlar.json"
+AI_MODEL=os.environ.get("AI_MODEL","gpt-6-luna")
+DATA_DIR=os.environ.get("DATA_DIR",".")
+MIJOZLAR_FAYL=os.path.join(DATA_DIR,"mijozlar.json")
+SUHBATLAR_FAYL=os.path.join(DATA_DIR,"suhbatlar.json")
 ADMIN_ID=5302636793  # Sizning Telegram ID ingiz
 
 MIJOZ_TURI,YETKAZISH_SANA,YETKAZISH_VAQT,KAFE_NOMI,MIJOZ_NOMI,MANZIL,TELEFON,TOLOV,BUYURTMA=range(9)
@@ -121,12 +126,12 @@ def qolip(data,user):
 async def niyat_aniqlash(matn):
     try:
         response=openai_client.chat.completions.create(
-            model="gpt-3.5-turbo",
+            model=AI_MODEL,extra_body={"reasoning_effort":"none"},
             messages=[
                 {"role":"system","content":"Foydalanuvchi xabarini tahlil qiling. Agar u buyurtma bermoqchi, zakaz qoldirmoqchi, mahsulot sotib olmoqchi bo'lsa (masalan: 'buyurtma bermoqchiman', 'zakaz berish kk', 'menga goshtdan kerak', 'tovuq fille kerak edi', 'sotib olmoqchiman' va h.k.) — faqat 'HA' deb javob bering. Aks holda (oddiy savol, salomlashish, narx so'rash va h.k. bo'lsa) — faqat 'YOQ' deb javob bering. Boshqa hech narsa yozmang."},
                 {"role":"user","content":matn}
             ],
-            max_tokens=5
+            max_completion_tokens=16
         )
         return "HA" in response.choices[0].message.content.upper()
     except Exception as e:
@@ -136,12 +141,12 @@ async def niyat_aniqlash(matn):
 async def ai_javob(savol):
     try:
         response=openai_client.chat.completions.create(
-            model="gpt-3.5-turbo",
+            model=AI_MODEL,extra_body={"reasoning_effort":"none"},
             messages=[
                 {"role":"system","content":"Siz Halol Meat House kompaniyasining do'stona yordamchi botisiz. O'zbek tilida javob bering.\n\nKompaniya, mahsulotlar, narxlar, yetkazib berish yoki buyurtma haqida savol bo'lsa, quyidagi ma'lumotlardan foydalaning:\n\n"+KOMPANIYA_MALUMOT+"\n\nAgar savol kompaniyaga aloqasi bo'lmagan umumiy mavzuda bo'lsa (masalan ob-havo, umumiy bilim, maslahat va h.k.), erkin va tabiiy javob bering — bunday holatlarda menejerga yo'naltirish shart emas. Faqat kompaniyaning aniq narx yoki shartlari haqida so'ralib, javobi yuqoridagi ma'lumotlarda umuman bo'lmasa, savdo menejeri bilan bog'lanishni tavsiya qiling: +998 95 104 01 02."},
                 {"role":"user","content":savol}
             ],
-            max_tokens=500
+            max_completion_tokens=500
         )
         return response.choices[0].message.content
     except Exception as e:
@@ -299,9 +304,11 @@ async def xabar(u,c):
     await u.message.reply_text(javob)
 
 def main():
-    app=ApplicationBuilder().token(TOKEN).build()
+    lichka=Lichka(GURUH_ID,ADMIN_ID,KOMPANIYA_MALUMOT,AI_MODEL,OPENAI_KEY,DATA_DIR)
+    app=ApplicationBuilder().token(TOKEN).post_init(lichka.davom).build()
+    lichka.ula(app)
     conv=ConversationHandler(
-        entry_points=[CommandHandler("start",start),CommandHandler("zakaz",zb),MessageHandler(filters.TEXT&~filters.COMMAND,xabar)],
+        entry_points=[CommandHandler("start",start),CommandHandler("zakaz",zb),MessageHandler(filters.TEXT&~filters.COMMAND&filters.ChatType.PRIVATE,xabar)],
         states={
             MIJOZ_TURI:[MessageHandler(filters.TEXT&~filters.COMMAND,mijoz_turi)],
             YETKAZISH_SANA:[MessageHandler(filters.TEXT&~filters.COMMAND,ys)],
@@ -320,6 +327,6 @@ def main():
     app.add_handler(CallbackQueryHandler(qt,pattern="^qabul:"))
     app.job_queue.run_daily(eslatma,time=time(hour=20,minute=0),name="eslatma")
     print("Bot ishga tushdi!")
-    app.run_polling()
+    app.run_polling(allowed_updates=Update.ALL_TYPES)
 
 if __name__=="__main__":main()
