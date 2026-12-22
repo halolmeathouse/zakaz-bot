@@ -12,15 +12,20 @@ Halol Meat House zakaz boti:
    cp .env.example .env && nano .env
    docker compose up -d --build
    ```
-3. Botni sotuv guruhiga qo'shing, guruhda `/id` yozing, chiqqan raqamni `.env` dagi `GURUH_ID` ga qo'ying va `docker compose up -d` ni qayta bering.
+3. Botni sotuv guruhiga qo'shing, "Yangi buyurtmalar" mavzusida `/id` yozing, chiqqan `GURUH_ID` va `MAVZU_ID` ni `.env` ga qo'ying va `docker compose up -d` ni qayta bering.
 4. Admin (`bot.py` dagi `ADMIN_ID`) botga `/start` yozadi.
 5. Meat House akkauntida Telegram sozlamalaridan botni chatbot sifatida ulang va javob yozishga ruxsat bering. Adminga "Ruxsat berish" tugmasi keladi, bosing.
 
+## Buyruqlar
+- `/mijoz Do'kon nomi; manzil; telefon`: guruhda bot zakaziga reply qilib yoziladi. Bot mijozni eslab qoladi.
+- `/jim`: zakazga reply. Bu mijozga bot javob yozmaydi, zakazi tushaveradi. Qayta yozilsa, bekor bo'ladi.
+- `/elon matn`: admin uchun, masalan bayramda ishlamaydigan kunlar. Bot javobda hisobga oladi.
+
 ## Qanday ishlaydi
 - Mijoz yozib bo'lgach 20 soniya kutadi (`LICHKA_KUTISH`), keyin zakazni bitta xabar qilib guruhga tashlaydi.
-- Mijoz telefon yoki manzilni keyin yozsa, guruhdagi xabar yangilanadi. Menejer qabul qilib bo'lgan bo'lsa, "ZAKAZ O'ZGARDI" degan yangi xabar chiqadi.
+- Mijoz telefon yoki manzilni keyin yozsa, guruhdagi xabar yangilanadi. Menejer qabul qilib bo'lgan bo'lsa, "BUYURTMA O'ZGARDI" degan yangi xabar chiqadi.
 - Menejer lichkada o'zi yozsa, bot 30 daqiqa jim turadi (`MENEJER_PAUZA`), zakaz esa guruhga tushaveradi.
 - AI ishlamay qolsa, mijoz yozgani o'zgarishsiz guruhga boradi.
-- Lichkadagi yozishmalar zakazni tushunish uchun OpenAI'ga yuboriladi.
+- Lichkadagi yozishmalar zakazni tushunish uchun OpenAI'ga yuboriladi, 16 xonali karta raqamlari oldin yashiriladi. Xodimlar chatini ulash sozlamasida chiqarib qo'ying.
 
 Testlar: `pip install pytest && python -m pytest`

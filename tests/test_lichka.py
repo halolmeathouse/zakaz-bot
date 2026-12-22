@@ -61,7 +61,7 @@ def test_ketma_ket_xabarlar_bitta_zakaz(s):
         await s.l.xabar(m("salom"), s.c); await s.l.xabar(m("20 kg donar"), s.c)
         await asyncio.sleep(.1)
         assert len(s.ai.sorov) == 1 and "salom" in s.ai.sorov[0]["messages"][1]["content"]
-        assert len(guruh(s)) == 1 and "20 kg" in guruh(s)[0].args[1] and "Aniqlash kerak: telefon" in guruh(s)[0].args[1]
+        assert len(guruh(s)) == 1 and "20 kg" in guruh(s)[0].args[1] and "Aniqlash kerak: do'kon nomi, telefon" in guruh(s)[0].args[1]
         assert mijoz(s)[0].kwargs["business_connection_id"] == "c"
     yur(f)
 
@@ -133,7 +133,7 @@ def test_ovoz_belgilanadi(s):
         v = AsyncMock(); v.get_file.return_value.download_as_bytearray.return_value = bytearray(b"x")
         s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z())]
         await s.l.xabar(m(None, voice=v), s.c); await asyncio.sleep(.1)
-        assert "yigirma kilo" in s.ai.sorov[0]["messages"][1]["content"] and "Ovozli" in guruh(s)[0].args[1]
+        assert "yigirma kilo" in s.ai.sorov[0]["messages"][1]["content"] and "ovozli xabar" in guruh(s)[0].args[1]
     yur(f)
 
 
@@ -151,4 +151,41 @@ def test_haqiqiy_update_eski_rejimga_otmaydi(s, monkeypatch):
         assert not eski.called and s.l.d["chatlar"][KALIT]["kutmoqda"]
         await app.process_update(Update.de_json(dict(update_id=2, message=x), app.bot))
         assert eski.called
+    yur(f)
+
+
+def test_menejer_kartasi_eslab_qolinadi(s):
+    async def f():
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z())] * 2
+        await s.l.xabar(m("5 kg 70/30"), s.c); await asyncio.sleep(.08)
+        assert "Mijoz yozgani:\n5 kg 70/30" in guruh(s)[0].args[1]
+        x = AsyncMock(); x.text = "/mijoz Test Kafe; Markaz; 901112233"; x.chat = N(id=GURUH); x.reply_to_message = N(message_id=10)
+        await s.l.mijoz_kartasi(N(effective_message=x), s.c)
+        assert "Mijoz: Test Kafe" in s.bot.edit_message_text.call_args.args[0]
+        await s.l.xabar(m("yana 10 kg"), s.c); await asyncio.sleep(.08)
+        g = guruh(s)[1].args[1]
+        assert "Test Kafe" in g and "Tel: 901112233" in g and "Aniqlash" not in g
+        assert "Test Kafe" in s.ai.sorov[1]["messages"][1]["content"]
+    yur(f)
+
+
+def test_jim_va_mavzu(s):
+    async def f():
+        s.l.mavzu_id = 5
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="ok", zakaz=z())] * 2
+        await s.l.xabar(m(), s.c); await asyncio.sleep(.08)
+        assert guruh(s)[0].kwargs["message_thread_id"] == 5 and len(mijoz(s)) == 1
+        x = AsyncMock(); x.chat = N(id=GURUH); x.reply_to_message = N(message_id=10)
+        await s.l.jim(N(effective_message=x), s.c)
+        await s.l.xabar(m(), s.c); await asyncio.sleep(.08)
+        assert len(guruh(s)) == 2 and len(mijoz(s)) == 1
+    yur(f)
+
+
+def test_karta_raqami_aiga_ketmaydi_lokatsiya_guruhga_ketadi(s):
+    async def f():
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z())]
+        await s.l.xabar(m("8600 1234 5678 9012 ga tashladim"), s.c)
+        await s.l.xabar(m(None, location=N(latitude=41.1, longitude=69.2)), s.c); await asyncio.sleep(.1)
+        assert "5678" not in str(s.ai.sorov) and s.bot.send_location.call_args.args == (GURUH, 41.1, 69.2)
     yur(f)

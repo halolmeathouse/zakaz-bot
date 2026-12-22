@@ -304,7 +304,7 @@ async def xabar(u,c):
     await u.message.reply_text(javob)
 
 def main():
-    lichka=Lichka(GURUH_ID,ADMIN_ID,KOMPANIYA_MALUMOT,AI_MODEL,OPENAI_KEY,DATA_DIR)
+    lichka=Lichka(GURUH_ID,ADMIN_ID,KOMPANIYA_MALUMOT,AI_MODEL,OPENAI_KEY,DATA_DIR,mavzu_id=int(os.environ.get("MAVZU_ID") or 0) or None)
     app=ApplicationBuilder().token(TOKEN).post_init(lichka.davom).build()
     lichka.ula(app)
     conv=ConversationHandler(
