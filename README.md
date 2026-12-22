@@ -24,7 +24,9 @@ Halol Meat House zakaz boti:
 Sotuv guruhi a'zolari xodim hisoblanadi, qolganlar mijoz. Mijoz guruhida bot faqat zakazga javob yozadi.
 
 ## Buyruqlar
-- `/mijoz Do'kon nomi; manzil; telefon`: guruhda bot zakaziga reply qilib yoziladi. Bot mijozni eslab qoladi.
+- `/mijoz Do'kon nomi; manzil; telefon; doimiy izoh`: guruhda bot zakaziga reply qilib yoziladi. Bot mijozni eslab qoladi. Izoh masalan: `turini aytmasa, donar 30/70`.
+- `/yonalt Mijoz nomi`: kerakli mavzuning ichida yoziladi. Shu mijoz zakazlari o'sha mavzuga tushadi.
+- Admin botga `kartalar.json` yuborsa, doimiy mijozlar ro'yxati yuklanadi.
 - `/jim`: zakazga reply. Bu mijozga bot javob yozmaydi, zakazi tushaveradi. Qayta yozilsa, bekor bo'ladi.
 - `/sinov matn`: admin botning o'ziga yozadi. Bot zakazni qanday tushunganini ko'rsatadi, guruhga hech narsa ketmaydi.
 - `/elon matn`: admin uchun, masalan bayramda ishlamaydigan kunlar. Bot javobda hisobga oladi.

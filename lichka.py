@@ -3,14 +3,14 @@
 Bot Telegram akkauntga "chatbot" (Secretary Mode) sifatida ulanadi. Shundan keyin
 mijozlarning lichkaga yozganlari botga business_message bo'lib keladi.
 """
-import asyncio, io, json, logging, os, re
+import asyncio, base64, io, json, logging, os, re
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from openai import AsyncOpenAI
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.error import BadRequest
-from telegram.ext import ApplicationHandlerStop, CallbackQueryHandler, CommandHandler, TypeHandler
+from telegram.ext import ApplicationHandlerStop, CallbackQueryHandler, CommandHandler, MessageHandler, TypeHandler, filters
 
 log = logging.getLogger("lichka")
 TZ = ZoneInfo("Asia/Tashkent")
@@ -53,16 +53,21 @@ holat:
 - zakaz_bekor: mijoz "Joriy zakaz"ni bekor qildi
 - zakaz_emas: savol, salom, to'lov, qarz, shaxsiy gap yoki boshqa narsa. Narx so'rash zakaz emas.
 Guruhda bir nechta mijoz xodimi yozishi mumkin, har xil filialga so'ralsa, filialni mahsulot nomida yozing.
+Rasmda zakaz ro'yxati bo'lsa, undan o'qing. Chek, to'lov, yuk yoki lokatsiya rasmi zakaz emas.
 Doimiy mijozlar juda qisqa yozadi: "ertaga 5 kg 70/30" ham to'liq zakaz.
 
 zakaz: zakazning to'liq oxirgi holati. Faqat suhbatda aytilganini yozing, hech narsani o'ylab topmang.
 Aytilmagan maydon bo'sh qator bo'lsin.
 - mijoz: kafe yoki do'kon nomi, bo'lmasa bo'sh. telefon, manzil: faqat mijoz shu zakaz uchun aytgani.
 - Mahsulotlar: 70/30, 50/50, 80/20 kabi sonlar donar go'shtining go'sht/qiyma nisbati, miqdor emas.
+  "5050", "50 50", "30/70" ham shu; mijoz yozgan tartibni o'zgartirmang. Nisbat yig'indisi 100 bo'ladi. "10/10 kotlet" esa
+  nisbat emas: 10 ta pishgan va 10 ta xom, ikki qator qilib yozing.
+  Nisbat aytilmagan donar uchun nisbatni o'ylab topmang: "Donar (nisbati aytilmagan)". "shirin/achchiq", "sb" kabi so'z tushib qolmasin.
   "50/50 8ta 30kg" = nomi "Donar 50/50", miqdor "8 ta, 30 kg dan". Ko'paytirib jami chiqarmang.
   Mijozlar xato va kirillda yozadi (катлет, нагест, stripsi, bekon). Aniq bo'lsa to'g'ri nomini yozing,
   aniq bo'lmasa mijoz yozganini o'zicha qoldiring. "pishgan", "xom", "yog'li", "60 sm" kabi belgilar nomida qolsin.
-  Faqat miqdor aytilib, mahsulot aytilmagan bo'lsa ("yana 5 kg qo'shing"), nomi "?" bo'lsin va javobda qaysi mahsulot ekanini so'rang.
+- "Mijoz kartasi"dagi izoh sotuv bo'limining qoidasi: mijoz mahsulot yoki turini aytmasa, shu izohdan to'ldiring.
+  Karta izohi ham yo'q va faqat miqdor aytilib, mahsulot aytilmagan bo'lsa ("yana 5 kg qo'shing"), nomi "?" bo'lsin va javobda qaysi mahsulot ekanini so'rang.
 - izoh: o'rash, taksi, qaysi filialga, "avvalgisidek" kabi qo'shimcha gaplar.
 - yetkazish: "ertaga" kabi so'zni sana bilan yozing. Soat 00:00-05:00 da "ertaga" noaniq: mijoz so'zini ham yozing.
 
@@ -71,7 +76,8 @@ javob: mijozga 1-3 gapli xushmuomala javob, mijoz yozgan til va yozuvda (o'zbek 
 - Faqat zarurini va bitta xabarda so'rang: mahsulot yoki miqdor tushunarsiz bo'lsa, yoki "Mijoz kartasi"da yo'q
   va aytilmagan do'kon nomi, telefon, manzil. Avval so'ralgan narsani qayta so'ramang.
 - Zakaz tasdiqlandi, yetkaziladi yoki mahsulot bor deb va'da bermang, chegirma bermang.
-- Narxni faqat ro'yxatdan ayting. Bilmasangiz, menejer javob berishini ayting.
+- Narx mijozga qarab farq qiladi. "Mijoz kartasi"da nomi bor mijozga narx aytmang: narxni menejer aytishini yozing.
+  Yangi mijozga ro'yxatdagi narxni "taxminan" deb ayting va aniq narxni menejer tasdiqlashini qo'shing. Jami summani hisoblamang.
 - To'lov, qarz, chek, shikoyat, shaxsiy gap, "rahmat", "ok" va tushunarsiz xabarlarga BO'SH qator qaytaring:
   ularga menejer o'zi javob beradi."""
 
@@ -112,7 +118,7 @@ class Lichka:
         self.ovoz_model = os.environ.get("OVOZ_MODEL", "gpt-transcribe")
         self.ai = ai or AsyncOpenAI(api_key=openai_key, timeout=60, max_retries=3)
         self.fayl = os.path.join(papka, "lichka.json")
-        self.vazifa, self.qulf, self.ulanish = {}, {}, {}
+        self.vazifa, self.qulf, self.ulanish, self.rasm = {}, {}, {}, {}
         self.d = {"egalar": [], "chatlar": {}, "yangilik": "", "guruhlar": {}}
         if os.path.exists(self.fayl):
             with open(self.fayl, encoding="utf-8") as f:
@@ -235,8 +241,10 @@ class Lichka:
     async def yoz(self, kalit, m, c, tahrir, egadan, **malumot):
         ch = self.d["chatlar"].setdefault(kalit, {"tarix": [], "zakaz": None})
         ch.update(chat_id=m.chat.id, **malumot)
+        if "karta" not in ch:
+            ch["karta"] = dict(self.d.get("kartalar", {}).get(str(m.chat.id), {}))
         if ch.get("guruh"):
-            ch.setdefault("karta", {}).setdefault("nomi", m.chat.title)
+            ch["karta"].setdefault("nomi", m.chat.title)
         matn = m.text or m.caption or ""
         if m.voice or m.audio:
             matn = (matn + " " + await self.ovoz(m, c)).strip()
@@ -248,6 +256,8 @@ class Lichka:
             matn = f"Lokatsiya: https://maps.google.com/?q={m.location.latitude},{m.location.longitude}"
         elif not matn:
             matn = "[rasm yoki fayl yubordi]"
+        if not egadan:
+            await self.rasm_ol(kalit, m)
         if tahrir:
             matn = "(xabarini tuzatdi) " + matn
         ch["tarix"] = (ch["tarix"] + [{"kim": "menejer" if egadan else "mijoz", "matn": KARTA_RAQAMI.sub("[karta raqami]", matn)[:3000],
@@ -260,6 +270,20 @@ class Lichka:
         self.saqla()
         if not egadan:
             self.rejala(kalit, c.bot)
+
+    async def rasm_ol(self, kalit, m):
+        """Ba'zi mijozlar zakazni rasm qilib yuboradi, uni AI o'qiydi."""
+        hujjat = getattr(m, "document", None)
+        r = m.photo[-1] if getattr(m, "photo", None) else (
+            hujjat if hujjat and (hujjat.mime_type or "").startswith("image/") else None)
+        if not r or (r.file_size or 0) > 5_000_000:
+            return
+        try:
+            b = bytes(await (await r.get_file()).download_as_bytearray())
+            tur = getattr(r, "mime_type", None) or "image/jpeg"
+            self.rasm[kalit] = (self.rasm.get(kalit, []) + [f"data:{tur};base64,{base64.b64encode(b).decode()}"])[-4:]
+        except Exception:
+            log.exception("Rasm olinmadi")
 
     async def ovoz(self, m, c):
         try:
@@ -282,8 +306,12 @@ class Lichka:
             q.insert(0, t["matn"])
         return "\n".join(q)
 
-    async def guruhga_yoz(self, bot, matn, **k):
-        return await bot.send_message(self.guruh_id, matn, message_thread_id=self.mavzu_id, **k)
+    def mavzu(self, ch):
+        nom = ((ch.get("karta") or {}).get("nomi", "") + " " + (ch.get("ism") or "")).lower()
+        return next((m for soz, m in self.d.get("mavzular", {}).items() if soz in nom), self.mavzu_id)
+
+    async def guruhga_yoz(self, bot, ch, matn, **k):
+        return await bot.send_message(self.guruh_id, matn, message_thread_id=self.mavzu(ch), **k)
 
     def rejala(self, kalit, bot, kutish=None):
         eski = self.vazifa.get(kalit)
@@ -299,16 +327,17 @@ class Lichka:
             except Exception:
                 log.exception("Lichka xabari ishlanmadi: %s", kalit)
 
-    async def tahlil(self, ch):
+    async def tahlil(self, ch, rasmlar=()):
         joriy = ch["zakaz"] if ch["zakaz"] and hozir() - datetime.fromisoformat(ch["zakaz_vaqt"]) < ZAKAZ_ESKIRISHI else None
         suhbat = "\n".join(f"[{t['vaqt'][:16]}] {t['kim']}{' ' + t['nom'] if t.get('nom') else ''}: {t['matn']}" for t in ch["tarix"])
         r = await self.ai.chat.completions.create(
             model=self.model, response_format={"type": "json_schema", "json_schema": ZAKAZ_SXEMA},
             messages=[{"role": "system", "content": QOIDA + "\n\nHozirgi e'lon: " + (
                 self.d.get("yangilik") or "yo'q") + "\n\nKompaniya va narxlar:\n" + self.malumot},
-                      {"role": "user", "content": f"Hozir: {hozir():%Y-%m-%d %H:%M}\nJoriy zakaz: "
+                      {"role": "user", "content": [*({"type": "image_url", "image_url": {"url": x}} for x in rasmlar), {
+                       "type": "text", "text": f"Hozir: {hozir():%Y-%m-%d %H:%M}\nJoriy zakaz: "
                        f"{json.dumps(joriy, ensure_ascii=False) if joriy else 'yoq'}\nMijoz kartasi: "
-                       f"{json.dumps(ch.get('karta') or {}, ensure_ascii=False)}\n\nSuhbat:\n{suhbat}"}])
+                       f"{json.dumps(ch.get('karta') or {}, ensure_ascii=False)}\n\nSuhbat:\n{suhbat}"}]}])
         return json.loads(r.choices[0].message.content), joriy
 
     async def ishla(self, kalit, bot):
@@ -318,11 +347,11 @@ class Lichka:
         soni = len(ch["tarix"])
         oxirgi = ch["tarix"][-1]["vaqt"]
         try:
-            n, joriy = await self.tahlil(ch)
+            n, joriy = await self.tahlil(ch, self.rasm.pop(kalit, []))
         except Exception:
             # AI ishlamasa ham zakaz yo'qolmasin: xabarning o'zi guruhga boradi.
             log.exception("AI javob bermadi")
-            await self.guruhga_yoz(bot, ("⚠️ Bot o'qiy olmadi, lichkani tekshiring\n👤 " + ch["ism"] + (
+            await self.guruhga_yoz(bot, ch, ("⚠️ Bot o'qiy olmadi, lichkani tekshiring\n👤 " + ch["ism"] + (
                 f" (@{ch['username']})" if ch.get("username") else "") + "\n\n" + self.oxirgi_matn(ch))[:4000])
             ch["kutmoqda"] = False
             return self.saqla()
@@ -339,7 +368,7 @@ class Lichka:
             ch["asl"] = (ch.get("asl", "") + "\n" + self.oxirgi_matn(ch)).strip()
             await self.guruhga(kalit, ch, bot, ozgardi=True)
         elif holat == "zakaz_bekor":
-            await self.guruhga_yoz(bot, f"❌ {ch['ism']} zakazni bekor qildi",
+            await self.guruhga_yoz(bot, ch, f"❌ {ch['ism']} zakazni bekor qildi",
                                    reply_to_message_id=ch.get("guruh_msg"), allow_sending_without_reply=True)
             ch["zakaz"] = None
         # Tahlil paytida yangi xabar kelgan bo'lsa, u keyingi navbatda ishlanadi.
@@ -378,7 +407,7 @@ class Lichka:
                 karta[joy] = ch["zakaz"][maydon]
         await self._guruhga(kalit, ch, bot, ozgardi)
         if ch.get("lokatsiya") and ch["lokatsiya"] != ch.get("lokatsiya_ketdi"):
-            await bot.send_location(self.guruh_id, *ch["lokatsiya"], message_thread_id=self.mavzu_id,
+            await bot.send_location(self.guruh_id, *ch["lokatsiya"], message_thread_id=self.mavzu(ch),
                                     reply_to_message_id=ch["guruh_msg"], allow_sending_without_reply=True)
             ch["lokatsiya_ketdi"] = ch["lokatsiya"]
 
@@ -395,7 +424,7 @@ class Lichka:
         # Menejer qabul qilib bo'lgan zakaz jimgina o'zgarmasin: yangi xabar chiqadi.
         eski = ch.get("guruh_msg") if ozgardi else None
         ch["qabul"] = None
-        m = await self.guruhga_yoz(bot, zakaz_matni(ch, "✏️ BUYURTMA O'ZGARDI" if ozgardi else "Yangi buyurtma"),
+        m = await self.guruhga_yoz(bot, ch, zakaz_matni(ch, "✏️ BUYURTMA O'ZGARDI" if ozgardi else "Yangi buyurtma"),
                                    reply_markup=self.tugma(kalit, ch), reply_to_message_id=eski,
                                    allow_sending_without_reply=True)
         ch["guruh_msg"] = m.message_id
@@ -431,16 +460,16 @@ class Lichka:
         return None, None
 
     async def mijoz_kartasi(self, u, c):
-        """/mijoz Nomi; manzil; telefon  (zakazga reply qilib)"""
+        """/mijoz Nomi; manzil; telefon; doimiy izoh  (zakazga reply qilib)"""
         m = u.effective_message
         kalit, ch = self.javob_chati(m)
         q = [x.strip() for x in m.text.partition(" ")[2].split(";")]
         if m.chat.id != self.guruh_id:
             return
         if not ch or not q[0]:
-            return await m.reply_text("Bot tashlagan zakazga reply qilib yozing:\n/mijoz Do'kon nomi; manzil; telefon")
+            return await m.reply_text("Bot tashlagan zakazga reply qilib yozing:\n/mijoz Do'kon nomi; manzil; telefon; doimiy izoh")
         karta = ch.setdefault("karta", {})
-        for joy, x in zip(("nomi", "manzil", "telefon"), q):
+        for joy, x in zip(("nomi", "manzil", "telefon", "izoh"), q):
             if x:
                 karta[joy] = x
         self.saqla()
@@ -451,6 +480,38 @@ class Lichka:
             await c.bot.edit_message_text(zakaz_matni(ch), chat_id=self.guruh_id, message_id=ch["guruh_msg"],
                                           reply_markup=self.tugma(kalit, ch))
         await m.reply_text(f"✅ Eslab qoldim: {karta['nomi']}")
+
+    async def yonalt(self, u, c):
+        """/yonalt Nomi: nomida shu so'z bor mijozlar zakazi shu mavzuga tushadi."""
+        m = u.effective_message
+        soz = m.text.partition(" ")[2].strip().lower()
+        if m.chat.id != self.guruh_id:
+            return
+        if not soz or not m.is_topic_message:
+            return await m.reply_text("Kerakli mavzuning ichida yozing: /yonalt Mijoz nomi")
+        self.d.setdefault("mavzular", {})[soz] = m.message_thread_id
+        self.saqla()
+        await m.reply_text(f"✅ Nomida \"{soz}\" bor mijozlar zakazi endi shu mavzuga tushadi")
+
+    async def kartalar(self, u, c):
+        """Admin botga kartalar.json yuborsa, doimiy mijozlar ro'yxati yuklanadi: {"telegram_id": {nomi, manzil, telefon, izoh}}"""
+        m = u.effective_message
+        if m.chat.id != self.admin_id:
+            return
+        try:
+            f = await m.document.get_file()
+            yangi = json.loads(bytes(await f.download_as_bytearray()).decode("utf-8"))
+            yangi = {str(int(k)): {a: str(v[a]) for a in ("nomi", "manzil", "telefon", "izoh") if v.get(a)} for k, v in yangi.items()}
+        except Exception:
+            log.exception("kartalar.json o'qilmadi")
+            return await m.reply_text("⚠️ Fayl o'qilmadi, kartalar.json ekanini tekshiring")
+        self.d.setdefault("kartalar", {}).update(yangi)
+        for kalit, ch in self.d["chatlar"].items():
+            k = yangi.get(kalit.split(":")[1])
+            if k:
+                ch.setdefault("karta", {}).update(k)
+        self.saqla()
+        await m.reply_text(f"✅ {len(yangi)} ta doimiy mijoz yuklandi")
 
     async def jim(self, u, c):
         """/jim: shu mijozga bot javob yozmaydi, zakazi esa tushaveradi. Qayta yozilsa, yana javob beradi."""
@@ -500,8 +561,9 @@ class Lichka:
 
     def ula(self, app):
         app.add_handler(TypeHandler(Update, self.update), group=-1)
+        app.add_handler(MessageHandler(filters.Document.FileExtension("json") & filters.UpdateType.MESSAGE, self.kartalar))
         app.add_handler(CallbackQueryHandler(self.qabul, pattern="^lqabul:"))
         app.add_handler(CallbackQueryHandler(self.ruxsat, pattern="^lega:"))
         app.add_handler(CallbackQueryHandler(self.guruh_ruxsati, pattern="^lguruh:"))
-        for nom, f in (("id", self.guruh_id_ayt), ("mijoz", self.mijoz_kartasi), ("jim", self.jim), ("elon", self.yangilik), ("sinov", self.sinov)):
+        for nom, f in (("id", self.guruh_id_ayt), ("mijoz", self.mijoz_kartasi), ("jim", self.jim), ("elon", self.yangilik), ("sinov", self.sinov), ("yonalt", self.yonalt)):
             app.add_handler(CommandHandler(nom, f))
