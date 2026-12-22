@@ -189,3 +189,37 @@ def test_karta_raqami_aiga_ketmaydi_lokatsiya_guruhga_ketadi(s):
         await s.l.xabar(m(None, location=N(latitude=41.1, longitude=69.2)), s.c); await asyncio.sleep(.1)
         assert "5678" not in str(s.ai.sorov) and s.bot.send_location.call_args.args == (GURUH, 41.1, 69.2)
     yur(f)
+
+
+def test_mijoz_guruhi(s):
+    async def f():
+        async def azo(g, uid): return N(status="member" if uid == 50 else "left")
+        s.bot.get_chat_member.side_effect = azo
+        s.bot.get_chat.return_value = N(title="Tarmoq")
+        def g(matn, uid=60):
+            return N(chat=N(id=-7, type="supergroup", title="Tarmoq"), from_user=N(id=uid, is_bot=False, first_name="Vali"),
+                     text=matn, caption=None, voice=None, audio=None, contact=None, location=None, photo=None, document=None,
+                     sender_chat=None, migrate_to_chat_id=None, is_topic_message=False, message_thread_id=None)
+        await s.l.guruh_xabari(g("30 kg donar"), s.c, False); await asyncio.sleep(.08)
+        assert not s.ai.sorov  # ruxsatsiz guruh
+        q = AsyncMock(); q.data = "lguruh:-7"; q.from_user = N(id=ADMIN)
+        await s.l.guruh_ruxsati(N(callback_query=q), s.c)
+        s.ai.navbat = [dict(holat="zakaz_emas", javob="salom", zakaz=z(mahsulotlar=[])), dict(holat="yangi_zakaz", javob="Yuborildi", zakaz=z())]
+        await s.l.guruh_xabari(g("mashina qachon"), s.c, False); await asyncio.sleep(.08)
+        assert not [a for a in s.bot.send_message.call_args_list if a.args[0] == -7]
+        await s.l.guruh_xabari(g("30 kg donar"), s.c, False); await asyncio.sleep(.08)
+        assert "Mijoz: Tarmoq" in guruh(s)[0].args[1] and "do'kon nomi" not in guruh(s)[0].args[1]
+        assert [a for a in s.bot.send_message.call_args_list if a.args[0] == -7][0].kwargs["business_connection_id"] is None
+        n = len(s.ai.sorov)
+        await s.l.guruh_xabari(g("40 kg chiqdi", 50), s.c, False); await asyncio.sleep(.08)
+        assert len(s.ai.sorov) == n  # xodim yozgani zakaz emas
+    yur(f)
+
+
+def test_sinov_guruhga_yubormaydi(s):
+    async def f():
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="Rahmat", zakaz=z())]
+        x = AsyncMock(); x.text = "/sinov 20 kg donar"; x.chat = N(id=ADMIN)
+        await s.l.sinov(N(effective_message=x), s.c)
+        assert "20 kg" in x.reply_text.call_args.args[0] and not s.bot.send_message.called and not s.l.d["chatlar"]
+    yur(f)

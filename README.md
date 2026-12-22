@@ -16,9 +16,17 @@ Halol Meat House zakaz boti:
 4. Admin (`bot.py` dagi `ADMIN_ID`) botga `/start` yozadi.
 5. Meat House akkauntida Telegram sozlamalaridan botni chatbot sifatida ulang va javob yozishga ruxsat bering. Adminga "Ruxsat berish" tugmasi keladi, bosing.
 
+## Yirik mijozlar guruhlari
+1. @BotFather: `/setprivacy` → bot → **Disable**. Busiz bot guruhdagi xabarlarni ko'rmaydi.
+2. Botni mijoz guruhiga qo'shing (privacy o'zgarishidan oldin qo'shilgan bo'lsa, chiqarib qayta qo'shing).
+3. Adminga kelgan "✅ Ha" tugmasini bosing. Ruxsatsiz guruhlardagi xabarlarga bot tegmaydi.
+
+Sotuv guruhi a'zolari xodim hisoblanadi, qolganlar mijoz. Mijoz guruhida bot faqat zakazga javob yozadi.
+
 ## Buyruqlar
 - `/mijoz Do'kon nomi; manzil; telefon`: guruhda bot zakaziga reply qilib yoziladi. Bot mijozni eslab qoladi.
 - `/jim`: zakazga reply. Bu mijozga bot javob yozmaydi, zakazi tushaveradi. Qayta yozilsa, bekor bo'ladi.
+- `/sinov matn`: admin botning o'ziga yozadi. Bot zakazni qanday tushunganini ko'rsatadi, guruhga hech narsa ketmaydi.
 - `/elon matn`: admin uchun, masalan bayramda ishlamaydigan kunlar. Bot javobda hisobga oladi.
 
 ## Qanday ishlaydi

@@ -52,6 +52,7 @@ holat:
 - zakaz_ozgardi: mijoz "Joriy zakaz"ni to'ldirdi yoki o'zgartirdi (qo'shimcha mahsulot, miqdor, telefon, manzil)
 - zakaz_bekor: mijoz "Joriy zakaz"ni bekor qildi
 - zakaz_emas: savol, salom, to'lov, qarz, shaxsiy gap yoki boshqa narsa. Narx so'rash zakaz emas.
+Guruhda bir nechta mijoz xodimi yozishi mumkin, har xil filialga so'ralsa, filialni mahsulot nomida yozing.
 Doimiy mijozlar juda qisqa yozadi: "ertaga 5 kg 70/30" ham to'liq zakaz.
 
 zakaz: zakazning to'liq oxirgi holati. Faqat suhbatda aytilganini yozing, hech narsani o'ylab topmang.
@@ -110,10 +111,12 @@ class Lichka:
         self.ai = ai or AsyncOpenAI(api_key=openai_key, timeout=60, max_retries=3)
         self.fayl = os.path.join(papka, "lichka.json")
         self.vazifa, self.qulf, self.ulanish = {}, {}, {}
-        self.d = {"egalar": [], "chatlar": {}, "yangilik": ""}
+        self.d = {"egalar": [], "chatlar": {}, "yangilik": "", "guruhlar": {}}
         if os.path.exists(self.fayl):
             with open(self.fayl, encoding="utf-8") as f:
                 self.d = json.load(f)
+        self.d.setdefault("guruhlar", {})
+        self.xodim = {}
         self.d["egalar"] = sorted(set(self.d["egalar"]) | {
             int(x) for x in os.environ.get("RUXSAT_AKKAUNTLAR", "").replace(",", " ").split()})
 
@@ -154,9 +157,65 @@ class Lichka:
             await self.ulandi(u.business_connection, c.bot)
         elif u.business_message or u.edited_business_message:
             await self.xabar(u.business_message or u.edited_business_message, c, bool(u.edited_business_message))
+        elif u.my_chat_member:
+            await self.guruhga_qoshildi(u.my_chat_member, c.bot)
+        elif (m := u.message or u.edited_message) and m.chat.type in ("group", "supergroup") and m.chat.id != self.guruh_id:
+            if (m.text or "").startswith("/id"):
+                return
+            await self.guruh_xabari(m, c, bool(u.edited_message))
         elif not u.deleted_business_messages:
             return
         raise ApplicationHandlerStop  # eski suhbat rejimi bu xabarlarga tegmasin
+
+    # ---- yirik mijozlar guruhlari ----
+    async def guruhga_qoshildi(self, u, bot):
+        g = u.chat
+        if g.type not in ("group", "supergroup") or g.id == self.guruh_id or str(g.id) in self.d["guruhlar"]:
+            return
+        if u.new_chat_member.status not in ("member", "administrator"):
+            return
+        try:
+            await bot.send_message(self.admin_id, f"Bot \"{g.title}\" guruhiga qo'shildi. Shu guruhdagi zakazlar "
+                                   "sotuv guruhiga tushsinmi?", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(
+                                       "✅ Ha", callback_data=f"lguruh:{g.id}")]]))
+        except Exception:
+            log.exception("Adminga yozib bo'lmadi. Admin botga /start bosganmi?")
+
+    async def guruh_ruxsati(self, u, c):
+        q = u.callback_query
+        if q.from_user.id != self.admin_id:
+            return await q.answer("Bunga faqat admin ruxsat beradi", show_alert=True)
+        gid = q.data.split(":")[1]
+        g = await c.bot.get_chat(int(gid))
+        self.d["guruhlar"][gid] = g.title
+        self.saqla()
+        await q.answer()
+        await q.edit_message_text(f"✅ \"{g.title}\" guruhidagi zakazlar endi sotuv guruhiga tushadi.")
+
+    async def xodimmi(self, uid, bot):
+        """Sotuv guruhi a'zolari va ulangan akkauntlar xodim, qolganlar mijoz."""
+        if uid in self.d["egalar"]:
+            return True
+        if uid not in self.xodim:
+            try:
+                a = await bot.get_chat_member(self.guruh_id, uid)
+                self.xodim[uid] = a.status in ("member", "administrator", "creator") or bool(getattr(a, "is_member", False))
+            except BadRequest:
+                self.xodim[uid] = False
+        return self.xodim[uid]
+
+    async def guruh_xabari(self, m, c, tahrir):
+        if m.migrate_to_chat_id and str(m.chat.id) in self.d["guruhlar"]:
+            self.d["guruhlar"][str(m.migrate_to_chat_id)] = self.d["guruhlar"].pop(str(m.chat.id))
+            return self.saqla()
+        if str(m.chat.id) not in self.d["guruhlar"] or not m.from_user:
+            return
+        if m.from_user.is_bot and not m.sender_chat:
+            return
+        if not (m.text or m.caption or m.voice or m.audio or m.contact or m.location or m.photo or m.document):
+            return  # kim qo'shildi, stiker va h.k.
+        await self.yoz(f"g:{m.chat.id}", m, c, tahrir, await self.xodimmi(m.from_user.id, c.bot),
+                       conn=None, ism=m.chat.title, username=None, guruh=True, mavzu=m.message_thread_id if m.is_topic_message else None)
 
     async def xabar(self, m, c, tahrir=False):
         cid = m.business_connection_id
@@ -168,9 +227,14 @@ class Lichka:
         egadan = m.from_user.id == conn.user.id
         if m.from_user.is_bot and not egadan:
             return
-        kalit = f"{conn.user.id}:{m.chat.id}"
+        await self.yoz(f"{conn.user.id}:{m.chat.id}", m, c, tahrir, egadan,
+                       conn=cid, ism=m.chat.full_name or "Mijoz", username=m.chat.username)
+
+    async def yoz(self, kalit, m, c, tahrir, egadan, **malumot):
         ch = self.d["chatlar"].setdefault(kalit, {"tarix": [], "zakaz": None})
-        ch.update(conn=cid, chat_id=m.chat.id, ism=m.chat.full_name or "Mijoz", username=m.chat.username)
+        ch.update(chat_id=m.chat.id, **malumot)
+        if ch.get("guruh"):
+            ch.setdefault("karta", {}).setdefault("nomi", m.chat.title)
         matn = m.text or m.caption or ""
         if m.voice or m.audio:
             matn = (matn + " " + await self.ovoz(m, c)).strip()
@@ -185,6 +249,7 @@ class Lichka:
         if tahrir:
             matn = "(xabarini tuzatdi) " + matn
         ch["tarix"] = (ch["tarix"] + [{"kim": "menejer" if egadan else "mijoz", "matn": KARTA_RAQAMI.sub("[karta raqami]", matn)[:3000],
+                                       "nom": m.from_user.first_name if ch.get("guruh") else "",
                                        "vaqt": hozir().isoformat()}])[-TARIX:]
         if egadan:
             ch["menejer_vaqt"] = hozir().isoformat()
@@ -234,7 +299,7 @@ class Lichka:
 
     async def tahlil(self, ch):
         joriy = ch["zakaz"] if ch["zakaz"] and hozir() - datetime.fromisoformat(ch["zakaz_vaqt"]) < ZAKAZ_ESKIRISHI else None
-        suhbat = "\n".join(f"[{t['vaqt'][:16]}] {t['kim']}: {t['matn']}" for t in ch["tarix"])
+        suhbat = "\n".join(f"[{t['vaqt'][:16]}] {t['kim']}{' ' + t['nom'] if t.get('nom') else ''}: {t['matn']}" for t in ch["tarix"])
         r = await self.ai.chat.completions.create(
             model=self.model, response_format={"type": "json_schema", "json_schema": ZAKAZ_SXEMA},
             messages=[{"role": "system", "content": QOIDA + "\n\nHozirgi e'lon: " + (
@@ -282,12 +347,15 @@ class Lichka:
 
         mv = ch.get("menejer_vaqt")
         menejer_shu_yerda = mv and hozir() - datetime.fromisoformat(mv) < MENEJER_PAUZA
-        if n["javob"].strip() and not menejer_shu_yerda and not ch["kutmoqda"] and not ch.get("jim"):
+        # Mijoz guruhida bot faqat zakazga javob beradi, odamlar orasidagi gapga aralashmaydi.
+        aralashmasin = ch.get("guruh") and holat == "zakaz_emas"
+        if n["javob"].strip() and not aralashmasin and not menejer_shu_yerda and not ch["kutmoqda"] and not ch.get("jim"):
             await self.javob(ch, n["javob"].strip(), bot)
 
     async def javob(self, ch, matn, bot):
         try:
-            await bot.send_message(ch["chat_id"], matn + "\n\n🤖 Avtomatik javob", business_connection_id=ch["conn"])
+            await bot.send_message(ch["chat_id"], matn + "\n\n🤖 Avtomatik javob", business_connection_id=ch["conn"],
+                                   message_thread_id=ch.get("mavzu"))
         except Exception:
             log.exception("Mijozga javob ketmadi")
             return False
@@ -403,6 +471,25 @@ class Lichka:
         self.saqla()
         await m.reply_text("✅ E'lon saqlandi" if self.d["yangilik"] else "✅ E'lon o'chirildi")
 
+    async def sinov(self, u, c):
+        """/sinov matn: admin uchun. Zakaz guruhga ketmaydi, faqat bot uni qanday tushungani ko'rinadi."""
+        m = u.effective_message
+        matn = (m.text.split(maxsplit=1) + [""])[1]
+        if m.chat.id != self.admin_id:
+            return
+        if not matn:
+            return await m.reply_text("Mijoz yozganidek yuboring: /sinov ertaga 5 kg 70/30")
+        ch = {"tarix": [{"kim": "mijoz", "matn": KARTA_RAQAMI.sub("[karta raqami]", matn), "vaqt": hozir().isoformat()}],
+              "zakaz": None, "ism": "Sinov mijozi", "zakaz_vaqt": hozir().isoformat(), "asl": matn}
+        try:
+            n, _ = await self.tahlil(ch)
+        except Exception as e:
+            log.exception("Sinovda AI javob bermadi")
+            return await m.reply_text(f"⚠️ AI javob bermadi: {type(e).__name__}. Kalit va balansni tekshiring.")
+        ch["zakaz"] = n["zakaz"]
+        guruhga = zakaz_matni(ch) if n["holat"] == "yangi_zakaz" and n["zakaz"]["mahsulotlar"] else "(zakaz emas, tushmaydi)"
+        await m.reply_text(f"GURUHGA:\n{guruhga}\n\nMIJOZGA:\n{n['javob'] or '(javob yozmaydi)'}"[:4000])
+
     async def davom(self, app):
         """Bot o'chib yonganda javobsiz qolgan xabarlarni ishlaydi."""
         for kalit, ch in self.d["chatlar"].items():
@@ -413,5 +500,6 @@ class Lichka:
         app.add_handler(TypeHandler(Update, self.update), group=-1)
         app.add_handler(CallbackQueryHandler(self.qabul, pattern="^lqabul:"))
         app.add_handler(CallbackQueryHandler(self.ruxsat, pattern="^lega:"))
-        for nom, f in (("id", self.guruh_id_ayt), ("mijoz", self.mijoz_kartasi), ("jim", self.jim), ("elon", self.yangilik)):
+        app.add_handler(CallbackQueryHandler(self.guruh_ruxsati, pattern="^lguruh:"))
+        for nom, f in (("id", self.guruh_id_ayt), ("mijoz", self.mijoz_kartasi), ("jim", self.jim), ("elon", self.yangilik), ("sinov", self.sinov)):
             app.add_handler(CommandHandler(nom, f))
