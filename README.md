@@ -25,10 +25,11 @@ Sotuv guruhi a'zolari xodim hisoblanadi, qolganlar mijoz. Mijoz guruhida bot faq
 
 ## Buyruqlar
 - `/mijoz Do'kon nomi; manzil; telefon; doimiy izoh`: guruhda bot zakaziga reply qilib yoziladi. Bot mijozni eslab qoladi. Izoh masalan: `turini aytmasa, donar 30/70`.
+- Har bir zakazda xarita tugmalari bor: mijoz lokatsiya yuborgan bo'lsa Yandex Navigator va Google Maps yo'lni ochadi (bot nuqtani keyingi zakazlar uchun eslab qoladi), bo'lmasa manzilni xaritadan qidiradi.
 - Har bir zakaz tagida ikki qator tugma: menejer va Xotam aka alohida "tasdiq" yoki "otkaz" bosadi. Ikkalasi tasdiqlasa, mijozga xabar ketadi. Otkaz bo'lsa, mijozga menejer yozadi. Adashib bosgan odam tugmani qayta bosib qaytarib oladi.
 - `/tugma`: qo'lda yozilgan zakazga reply. Bot uni tasdiq tugmalari bilan qayta tashlaydi.
 - `/xotam`: admin Xotam akaning guruhdagi xabariga reply qiladi, shundan keyin uning tugmasini faqat u bosadi (yoki serverda `XOTAM_ID`).
-- `/menejer`: admin menejerning xabariga reply qiladi. Hech kim qo'shilmasa, menejer tugmasini guruhdagi istalgan odam bosa oladi.
+- `/menejer`: admin menejerning xabariga reply qiladi. Serverda `MENEJER_ID=1,2` bilan ham beriladi. Hech kim qo'shilmasa, menejer tugmasini guruhdagi istalgan odam bosa oladi.
 - `/yonalt Mijoz nomi`: kerakli mavzuning ichida yoziladi. Shu mijoz zakazlari o'sha mavzuga tushadi.
 - Admin botga `kartalar.json` yuborsa, doimiy mijozlar ro'yxati yuklanadi.
 - `/jim`: zakazga reply. Bu mijozga bot javob yozmaydi, zakazi tushaveradi. Qayta yozilsa, bekor bo'ladi.

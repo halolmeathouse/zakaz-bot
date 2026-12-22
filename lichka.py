@@ -5,6 +5,7 @@ mijozlarning lichkaga yozganlari botga business_message bo'lib keladi.
 """
 import asyncio, base64, io, json, logging, os, re
 from datetime import datetime, timedelta
+from urllib.parse import quote, unquote
 from zoneinfo import ZoneInfo
 
 from anthropic import AsyncAnthropic
@@ -95,7 +96,8 @@ Aytilmagan maydon bo'sh qator bo'lsin.
 javob: mijozga 1-3 gapli xushmuomala javob, mijoz yozgan til va yozuvda (o'zbek lotin/kirill yoki rus).
 - Zakaz bo'lsa: mahsulot va miqdorni takrorlab, zakaz sotuv bo'limiga yuborilganini va tasdiqlangach xabar berilishini ayting.
 - Faqat zarurini va bitta xabarda so'rang: mahsulot yoki miqdor tushunarsiz bo'lsa, yoki "Mijoz kartasi"da yo'q
-  va aytilmagan do'kon nomi, telefon, manzil. Avval so'ralgan narsani qayta so'ramang.
+  va aytilmagan do'kon nomi, telefon, manzil. Kartada "lokatsiya" bo'lmasa va suhbatda lokatsiya yuborilmagan bo'lsa,
+  zakazda bir marta Telegram orqali lokatsiya yuborishini ham so'rang (kuryer adashmasligi uchun). Avval so'ralgan narsani qayta so'ramang.
 - Zakaz tasdiqlandi, yetkaziladi yoki mahsulot bor deb va'da bermang, chegirma bermang.
 - Narx mijozga qarab farq qiladi. "Mijoz kartasi"da nomi bor mijozga narx aytmang: narxni menejer aytishini yozing.
   Yangi mijozga ro'yxatdagi narxni "taxminan" deb ayting va aniq narxni menejer tasdiqlashini qo'shing. Jami summani hisoblamang.
@@ -135,6 +137,32 @@ def zakaz_matni(ch, sarlavha="Yangi buyurtma"):
     return "\n".join(q)[:4000]
 
 
+LINK_NUQTA = (  # xarita linkidagi nuqta: Google va rtext "kenglik,uzunlik", Yandex ll/pt/point "uzunlik,kenglik"
+    (re.compile(r"(?:[?&](?:q|query|destination|daddr)=|/@|rtext=[^&\s]*~)(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)"), False),
+    (re.compile(r"(?:whatshere\[point\]|[?&]pt|[?&]ll)=(-?\d{1,3}\.\d+),(-?\d{1,2}\.\d+)"), True))
+
+
+def linkdagi_nuqta(matn):
+    for qolip, teskari in LINK_NUQTA:
+        x = qolip.search(unquote(matn))
+        if x:
+            a, b = float(x[1]), float(x[2])
+            return [b, a] if teskari else [a, b]
+
+
+def xarita_tugmalari(joy):
+    """joy: {"nuqta": [kenglik, uzunlik]} bo'lsa navigator ochiladi, {"qidir": "manzil"} bo'lsa xaritadan qidiradi."""
+    if not joy:
+        return []
+    if joy.get("nuqta"):
+        n = "{},{}".format(*joy["nuqta"])
+        return [[InlineKeyboardButton("📍 Yandex Navigator", url=f"https://yandex.ru/navi/?rtext=~{n}&rtt=auto"),
+                 InlineKeyboardButton("📍 Google Maps", url=f"https://www.google.com/maps/dir/?api=1&destination={n}")]]
+    q = quote(joy["qidir"][:150])
+    return [[InlineKeyboardButton("🔎 Yandex: manzil", url=f"https://yandex.uz/maps/?text={q}"),
+             InlineKeyboardButton("🔎 Google: manzil", url=f"https://www.google.com/maps/search/?api=1&query={q}")]]
+
+
 ROLLAR = {"menejer": "Menejer", "xotam": "Xotam aka"}
 
 
@@ -159,6 +187,9 @@ class Lichka:
         self.d.setdefault("saboqlar", [])
         if os.environ.get("XOTAM_ID"):
             self.d.setdefault("xotam", int(os.environ["XOTAM_ID"]))
+        for x in os.environ.get("MENEJER_ID", "").replace(",", " ").split():
+            if int(x) not in self.d["menejerlar"]:
+                self.d["menejerlar"].append(int(x))
         self.xodim = {}
         self.d["egalar"] = sorted(set(self.d["egalar"]) | {
             int(x) for x in os.environ.get("RUXSAT_AKKAUNTLAR", "").replace(",", " ").split()})
@@ -289,16 +320,20 @@ class Lichka:
         if ch.get("guruh"):
             ch["karta"].setdefault("nomi", m.chat.title)
         matn = m.text or m.caption or ""
+        nuqta = None if egadan else linkdagi_nuqta(matn)
         if m.voice or m.audio or m.video_note:
             matn = (matn + " " + await self.ovoz(m, c)).strip()
         elif m.contact:
             matn = f"Telefon: {m.contact.phone_number} ({m.contact.first_name})"
         elif m.location:
             if not egadan:
-                ch["lokatsiya"] = [m.location.latitude, m.location.longitude]
+                nuqta = [m.location.latitude, m.location.longitude]
             matn = f"Lokatsiya: https://maps.google.com/?q={m.location.latitude},{m.location.longitude}"
         elif not matn:
             matn = "[rasm yoki fayl yubordi]"
+        if nuqta:
+            ch["lokatsiya"], ch["lokatsiya_vaqt"] = nuqta, hozir().isoformat()
+            ch["karta"]["lokatsiya"] = nuqta
         if not egadan:
             await self.rasm_ol(kalit, m)
         if tahrir:
@@ -439,6 +474,7 @@ class Lichka:
         elif holat == "shikoyat":
             await self.guruhga_yoz(bot, ch, (f"❗ Mijoz shikoyati\n👤 {(ch.get('karta') or {}).get('nomi') or ch['ism']}\n\n"
                                              + self.oxirgi_matn(ch))[:4000])
+        await self.joy_yangila(ch, bot)
         # Tahlil paytida yangi xabar kelgan bo'lsa, u keyingi navbatda ishlanadi.
         yangi_bor = len(ch["tarix"]) != soni or ch["tarix"][-1]["vaqt"] != oxirgi
         ch["kutmoqda"] = yangi_bor and ch["tarix"][-1]["kim"] == "mijoz"
@@ -523,10 +559,10 @@ class Lichka:
         return True
 
     # ---- guruh ----
-    def tugma(self, msg_id=None):
-        """Har bir zakazda ikki qator: sotuv menejeri va Xotam aka alohida tasdiqlaydi yoki otkaz qiladi."""
+    def tugma(self, msg_id=None, joy=None):
+        """Xarita qatori va ikki tasdiq qatori: sotuv menejeri va Xotam aka alohida tasdiqlaydi yoki otkaz qiladi."""
         t = self.d["tasdiq"].get(str(msg_id), {})
-        qator = []
+        qator = xarita_tugmalari(joy or t.get("joy"))
         for rol, nom in ROLLAR.items():
             x = t.get(rol)
             if x:
@@ -545,14 +581,36 @@ class Lichka:
             if ch["zakaz"][maydon] and not karta.get(joy):
                 karta[joy] = ch["zakaz"][maydon]
         await self._guruhga(kalit, ch, bot, ozgardi)
-        if ch.get("lokatsiya") and ch["lokatsiya"] != ch.get("lokatsiya_ketdi"):
-            await bot.send_location(self.guruh_id, *ch["lokatsiya"], message_thread_id=self.mavzu(ch),
-                                    reply_to_message_id=ch["guruh_msg"], allow_sending_without_reply=True)
-            ch["lokatsiya_ketdi"] = ch["lokatsiya"]
+    def joy(self, ch):
+        """Zakaz qayerga: shu zakazga yuborilgan nuqta, bo'lmasa mijozning eslab qolingan nuqtasi, bo'lmasa manzil matni."""
+        z, k = ch["zakaz"], ch.get("karta") or {}
+        yangi = ch.get("lokatsiya") and ch.get("lokatsiya_vaqt") and \
+            hozir() - datetime.fromisoformat(ch["lokatsiya_vaqt"]) < ZAKAZ_ESKIRISHI
+        if yangi:
+            return {"nuqta": ch["lokatsiya"]}
+        a, b = z["manzil"].lower().strip(), k.get("manzil", "").lower().strip()
+        if k.get("lokatsiya") and (not a or not b or a in b or b in a):  # boshqa manzil aytilsa, eski nuqta adashtirmasin
+            return {"nuqta": k["lokatsiya"]}
+        manzil = z["manzil"] or k.get("manzil")
+        if manzil:
+            return {"qidir": ", ".join(x for x in (z["mijoz"] or k.get("nomi"), manzil) if x)}
+
+    async def joy_yangila(self, ch, bot):
+        """Lokatsiya zakazdan keyin kelsa, guruhdagi zakaz tugmasi yangilanadi."""
+        t, joy = self.d["tasdiq"].get(str(ch.get("guruh_msg"))), self.joy(ch) if ch.get("zakaz") else None
+        if not t or t.get("eskirgan") or not joy or t.get("joy") == joy:
+            return
+        t["joy"] = joy
+        self.saqla()
+        try:
+            await bot.edit_message_reply_markup(chat_id=self.guruh_id, message_id=ch["guruh_msg"], reply_markup=self.tugma(ch["guruh_msg"]))
+        except BadRequest as e:
+            log.warning("Lokatsiya tugmasi yangilanmadi: %s", e)
 
     async def _guruhga(self, kalit, ch, bot, ozgardi):
         t = self.d["tasdiq"].get(str(ch.get("guruh_msg")), {})
         if ozgardi and ch.get("guruh_msg") and not any(x in t for x in ROLLAR):
+            t["joy"] = self.joy(ch)
             try:
                 await bot.edit_message_text(zakaz_matni(ch), chat_id=self.guruh_id, message_id=ch["guruh_msg"],
                                             reply_markup=self.tugma(ch["guruh_msg"]))
@@ -566,10 +624,10 @@ class Lichka:
         if eski:
             t["eskirgan"] = True
         m = await self.guruhga_yoz(bot, ch, zakaz_matni(ch, "✏️ BUYURTMA O'ZGARDI" if ozgardi else "Yangi buyurtma"),
-                                   reply_markup=self.tugma(), reply_to_message_id=eski,
+                                   reply_markup=self.tugma(joy=self.joy(ch)), reply_to_message_id=eski,
                                    allow_sending_without_reply=True)
         ch["guruh_msg"] = m.message_id
-        self.d["tasdiq"][str(m.message_id)] = {"kalit": kalit}
+        self.d["tasdiq"][str(m.message_id)] = {"kalit": kalit, "joy": self.joy(ch)}
         for x in list(self.d["tasdiq"])[:-1000]:
             del self.d["tasdiq"][x]
         self.saqla()
@@ -589,7 +647,7 @@ class Lichka:
             return await q.answer("Bu tugmani faqat Xotam aka bosadi" if self.d.get("xotam") else
                                   "Admin Xotam akaning xabariga reply qilib /xotam deb yozsin", show_alert=True)
         if rol == "menejer" and self.d["menejerlar"] and kim.id not in self.d["menejerlar"]:
-            return await q.answer("Bu tugmani faqat sotuv menejeri bosadi", show_alert=True)
+            return await q.answer("Bu tugmani faqat ruxsat berilgan menejerlar bosadi", show_alert=True)
         bor = t.get(rol)
         if t.get("aytildi"):
             return await q.answer("Zakaz ikkala tomondan tasdiqlangan. O'zgarish bo'lsa, mijozga lichkada yozing", show_alert=True)
@@ -626,9 +684,13 @@ class Lichka:
         matn = m.reply_to_message and (m.reply_to_message.text or m.reply_to_message.caption)
         if not matn:
             return await m.reply_text("Zakaz yozilgan xabarga reply qilib /tugma deb yozing")
-        x = await c.bot.send_message(self.guruh_id, matn, reply_markup=self.tugma(),
+        q = {a.strip(): b.strip() for a, _, b in (x.partition(":") for x in matn.splitlines())}
+        manzil = q.get("Yetkazib berish joyi")
+        nuqta = linkdagi_nuqta(matn)
+        joy = {"nuqta": nuqta} if nuqta else {"qidir": ", ".join(x for x in (q.get("Mijoz"), manzil) if x)} if manzil else None
+        x = await c.bot.send_message(self.guruh_id, matn, reply_markup=self.tugma(joy=joy),
                                      message_thread_id=m.message_thread_id if m.is_topic_message else None)
-        self.d["tasdiq"][str(x.message_id)] = {"kalit": None}
+        self.d["tasdiq"][str(x.message_id)] = {"kalit": None, "joy": joy}
         self.saqla()
 
     async def lavozim(self, u, c):
@@ -707,11 +769,13 @@ class Lichka:
         try:
             f = await m.document.get_file()
             yangi = json.loads(bytes(await f.download_as_bytearray()).decode("utf-8"))
-            yangi = {str(int(k)): {a: str(v[a]) for a in ("nomi", "manzil", "telefon", "izoh") if v.get(a)} for k, v in yangi.items()}
+            yangi = {str(int(k)): {a: str(v[a]) for a in ("nomi", "manzil", "telefon", "izoh") if v.get(a)}
+                     | ({"lokatsiya": [float(x) for x in v["lokatsiya"]]} if v.get("lokatsiya") else {}) for k, v in yangi.items()}
         except Exception:
             log.exception("kartalar.json o'qilmadi")
             return await m.reply_text("⚠️ Fayl o'qilmadi, kartalar.json ekanini tekshiring")
-        self.d.setdefault("kartalar", {}).update(yangi)
+        for k, v in yangi.items():
+            self.d.setdefault("kartalar", {}).setdefault(k, {}).update(v)
         for kalit, ch in self.d["chatlar"].items():
             k = yangi.get(kalit.split(":")[1])
             if k:

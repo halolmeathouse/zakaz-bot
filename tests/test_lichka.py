@@ -192,7 +192,7 @@ def test_karta_raqami_aiga_ketmaydi_lokatsiya_guruhga_ketadi(s):
         s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z())]
         await s.l.xabar(m("8600 1234 5678 9012 ga tashladim"), s.c)
         await s.l.xabar(m(None, location=N(latitude=41.1, longitude=69.2)), s.c); await asyncio.sleep(.1)
-        assert "5678" not in str(s.ai.sorov) and s.bot.send_location.call_args.args == (GURUH, 41.1, 69.2)
+        assert "5678" not in str(s.ai.sorov) and "41.1,69.2" in str(guruh(s)[0].kwargs["reply_markup"])
     yur(f)
 
 
@@ -370,3 +370,32 @@ def test_xodim_lichkasi_oqilmaydi(s):
         await s.l.xabar(m(), s.c); await asyncio.sleep(.1)
         assert not s.l.d["chatlar"] and not s.ai.sorov
     yur(f)
+
+
+def test_xarita_tugmalari(s):
+    async def f():
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z(mijoz="Kafe", manzil="Chilonzor")), dict(holat="zakaz_emas", javob="", zakaz=z()),
+                       dict(holat="yangi_zakaz", javob="", zakaz=z(manzil="Sergeli"))]
+        await s.l.xabar(m(), s.c); await asyncio.sleep(.1)
+        assert "maps/search" in str(guruh(s)[0].kwargs["reply_markup"])
+        # Lokatsiya keyin kelsa, tugma navigatorga aylanadi
+        await s.l.xabar(m(None, location=N(latitude=41.1, longitude=69.2)), s.c); await asyncio.sleep(.1)
+        k = str(s.bot.edit_message_reply_markup.call_args.kwargs["reply_markup"])
+        assert "navi/?rtext=~41.1,69.2" in k and "destination=41.1,69.2" in k and "lt:xotam:ha" in k
+        # Keyingi zakazda boshqa manzil aytilsa, eski nuqta ishlatilmaydi
+        ch = s.l.d["chatlar"][KALIT]; ch["lokatsiya_vaqt"] = "2020-01-01T00:00:00+05:00"; ch["zakaz"] = None
+        await s.l.xabar(m("Sergeliga 20 kg"), s.c); await asyncio.sleep(.1)
+        assert "Sergeli" in L.unquote(str(guruh(s)[-1].kwargs["reply_markup"])) and "41.1" not in str(guruh(s)[-1].kwargs["reply_markup"])
+    yur(f)
+
+
+@pytest.mark.parametrize("link", ["https://maps.google.com/?q=41.1,69.2", "https://www.google.com/maps/place/x/@41.1,69.2,17z",
+                                  "https://yandex.uz/maps/?ll=69.2%2C41.1&z=17", "https://yandex.ru/navi/?rtext=~41.1,69.2"])
+def test_linkdagi_nuqta(link):
+    assert L.linkdagi_nuqta("mana " + link) == [41.1, 69.2]
+    assert L.linkdagi_nuqta("5 kg 70/30, 2.5 kg") is None
+
+
+def test_menejer_id_serverdan(tmp_path, monkeypatch):
+    monkeypatch.setenv("MENEJER_ID", "5,6")
+    assert L.Lichka(GURUH, ADMIN, "", "m", "k", str(tmp_path), ai=AI()).d["menejerlar"] == [5, 6]
