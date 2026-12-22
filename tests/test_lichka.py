@@ -46,7 +46,7 @@ def s(tmp_path, monkeypatch):
 
 def m(matn="20 kg donar", kim=MIJOZ, **k):
     return N(**{**dict(business_connection_id="c", sender_business_bot=None, from_user=N(id=kim, is_bot=False),
-             chat=N(id=MIJOZ, full_name="Ali", username="ali"), text=matn, caption=None, voice=None, audio=None,
+             chat=N(id=MIJOZ, full_name="Ali", username="ali"), text=matn, caption=None, voice=None, audio=None, video_note=None,
              contact=None, location=None), **k})
 
 
@@ -198,7 +198,7 @@ def test_mijoz_guruhi(s):
         s.bot.get_chat.return_value = N(title="Tarmoq")
         def g(matn, uid=60):
             return N(chat=N(id=-7, type="supergroup", title="Tarmoq"), from_user=N(id=uid, is_bot=False, first_name="Vali"),
-                     text=matn, caption=None, voice=None, audio=None, contact=None, location=None, photo=None, document=None,
+                     text=matn, caption=None, voice=None, audio=None, video_note=None, contact=None, location=None, photo=None, document=None,
                      sender_chat=None, migrate_to_chat_id=None, is_topic_message=False, message_thread_id=None)
         await s.l.guruh_xabari(g("30 kg donar"), s.c, False); await asyncio.sleep(.08)
         assert not s.ai.sorov  # ruxsatsiz guruh
@@ -249,4 +249,16 @@ def test_tayyor_karta_rasm_va_mavzu(s):
         assert c[0]["image_url"]["url"].startswith("data:image/png;base64,") and "aytmasa donar 30/70" in c[-1]["text"]
         assert "Mijoz: Test Tarmoq" in guruh(s)[0].args[1] and "Aniqlash" not in guruh(s)[0].args[1]
         assert guruh(s)[0].kwargs["message_thread_id"] == 9
+    yur(f)
+
+
+def test_dumaloq_videodagi_shikoyat_guruhga_tushadi(s):
+    async def f():
+        v = AsyncMock(); v.get_file.return_value.download_as_bytearray.return_value = bytearray(b"x")
+        s.ai.audio.transcriptions.create.return_value = N(text="kotlet qotib qolibdi")
+        s.ai.navbat = [dict(holat="shikoyat", javob="Uzr so'raymiz, menejer bog'lanadi", zakaz=z(mahsulotlar=[]))]
+        await s.l.xabar(m(None, video_note=v), s.c); await asyncio.sleep(.1)
+        assert s.ai.audio.transcriptions.create.call_args.kwargs["file"].name == "ovoz.mp4"
+        assert len(guruh(s)) == 1 and "shikoyati" in guruh(s)[0].args[1] and "qotib qolibdi" in guruh(s)[0].args[1]
+        assert "Uzr" in mijoz(s)[0].args[1] and not s.l.d["chatlar"][KALIT].get("zakaz")
     yur(f)

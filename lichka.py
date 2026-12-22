@@ -27,7 +27,7 @@ ZAKAZ_SXEMA = {
         "type": "object", "additionalProperties": False,
         "required": ["holat", "javob", "zakaz"],
         "properties": {
-            "holat": {"type": "string", "enum": ["yangi_zakaz", "zakaz_ozgardi", "zakaz_bekor", "zakaz_emas"]},
+            "holat": {"type": "string", "enum": ["yangi_zakaz", "zakaz_ozgardi", "zakaz_bekor", "shikoyat", "zakaz_emas"]},
             "javob": {"type": "string"},
             "zakaz": {
                 "type": "object", "additionalProperties": False,
@@ -51,6 +51,10 @@ holat:
 - yangi_zakaz: mijoz mahsulot buyurtma qilyapti va bu "Joriy zakaz"da hali yo'q
 - zakaz_ozgardi: mijoz "Joriy zakaz"ni to'ldirdi yoki o'zgartirdi (qo'shimcha mahsulot, miqdor, telefon, manzil)
 - zakaz_bekor: mijoz "Joriy zakaz"ni bekor qildi
+  "To'xtatib turing", "bugunga kerak emas", "faqat ... bo'lsa chiqaring" ham zakaz_ozgardi: mahsulotlar qoladi,
+  izoh "⏸ TO'XTATIB TURISH:" yoki "SHART:" deb boshlanadi va mijoz gapi yoziladi
+- shikoyat: mahsulot sifati, kam kelgan yoki adashgan mahsulot, kech qolgan yetkazish haqida norozilik.
+  Bitta xabarda zakaz ham bo'lsa, zakaz holatini tanlang va shikoyatni izohga yozing
 - zakaz_emas: savol, salom, to'lov, qarz, shaxsiy gap yoki boshqa narsa. Narx so'rash zakaz emas.
 Guruhda bir nechta mijoz xodimi yozishi mumkin, har xil filialga so'ralsa, filialni mahsulot nomida yozing.
 Rasmda zakaz ro'yxati bo'lsa, undan o'qing. Chek, to'lov, yuk yoki lokatsiya rasmi zakaz emas.
@@ -65,7 +69,8 @@ Aytilmagan maydon bo'sh qator bo'lsin.
   Nisbat aytilmagan donar uchun nisbatni o'ylab topmang: "Donar (nisbati aytilmagan)". "shirin/achchiq", "sb" kabi so'z tushib qolmasin.
   "50/50 8ta 30kg" = nomi "Donar 50/50", miqdor "8 ta, 30 kg dan". Ko'paytirib jami chiqarmang.
   Mijozlar xato va kirillda yozadi (катлет, нагест, stripsi, bekon). Aniq bo'lsa to'g'ri nomini yozing,
-  aniq bo'lmasa mijoz yozganini o'zicha qoldiring. "pishgan", "xom", "yog'li", "60 sm" kabi belgilar nomida qolsin.
+  "(ovozli xabar)" matni xato eshitilgan bo'lishi mumkin.
+  Aniq bo'lmasa mijoz yozganini o'zicha qoldiring. "pishgan", "xom", "yog'li", "60 sm" kabi belgilar nomida qolsin.
 - "Mijoz kartasi"dagi izoh sotuv bo'limining qoidasi: mijoz mahsulot yoki turini aytmasa, shu izohdan to'ldiring.
   Karta izohi ham yo'q va faqat miqdor aytilib, mahsulot aytilmagan bo'lsa ("yana 5 kg qo'shing"), nomi "?" bo'lsin va javobda qaysi mahsulot ekanini so'rang.
 - izoh: o'rash, taksi, qaysi filialga, "avvalgisidek" kabi qo'shimcha gaplar.
@@ -78,7 +83,8 @@ javob: mijozga 1-3 gapli xushmuomala javob, mijoz yozgan til va yozuvda (o'zbek 
 - Zakaz tasdiqlandi, yetkaziladi yoki mahsulot bor deb va'da bermang, chegirma bermang.
 - Narx mijozga qarab farq qiladi. "Mijoz kartasi"da nomi bor mijozga narx aytmang: narxni menejer aytishini yozing.
   Yangi mijozga ro'yxatdagi narxni "taxminan" deb ayting va aniq narxni menejer tasdiqlashini qo'shing. Jami summani hisoblamang.
-- To'lov, qarz, chek, shikoyat, shaxsiy gap, "rahmat", "ok" va tushunarsiz xabarlarga BO'SH qator qaytaring:
+- Shikoyatga: uzr so'rang va gapini sotuv bo'limiga yetkazganingizni, menejer bog'lanishini ayting. Sabab yoki va'da aytmang.
+- To'lov, qarz, chek, shaxsiy gap, "rahmat", "ok" va tushunarsiz xabarlarga BO'SH qator qaytaring:
   ularga menejer o'zi javob beradi."""
 
 
@@ -220,7 +226,7 @@ class Lichka:
             return
         if m.from_user.is_bot and not m.sender_chat:
             return
-        if not (m.text or m.caption or m.voice or m.audio or m.contact or m.location or m.photo or m.document):
+        if not (m.text or m.caption or m.voice or m.audio or m.video_note or m.contact or m.location or m.photo or m.document):
             return  # kim qo'shildi, stiker va h.k.
         await self.yoz(f"g:{m.chat.id}", m, c, tahrir, await self.xodimmi(m.from_user.id, c.bot),
                        conn=None, ism=m.chat.title, username=None, guruh=True, mavzu=m.message_thread_id if m.is_topic_message else None)
@@ -246,7 +252,7 @@ class Lichka:
         if ch.get("guruh"):
             ch["karta"].setdefault("nomi", m.chat.title)
         matn = m.text or m.caption or ""
-        if m.voice or m.audio:
+        if m.voice or m.audio or m.video_note:
             matn = (matn + " " + await self.ovoz(m, c)).strip()
         elif m.contact:
             matn = f"Telefon: {m.contact.phone_number} ({m.contact.first_name})"
@@ -287,9 +293,9 @@ class Lichka:
 
     async def ovoz(self, m, c):
         try:
-            f = await (m.voice or m.audio).get_file()
+            f = await (m.voice or m.audio or m.video_note).get_file()
             b = io.BytesIO(bytes(await f.download_as_bytearray()))
-            b.name = "ovoz.ogg" if m.voice else (m.audio.file_name or "ovoz.mp3")
+            b.name = "ovoz.ogg" if m.voice else "ovoz.mp4" if m.video_note else (m.audio.file_name or "ovoz.mp3")
             r = await self.ai.audio.transcriptions.create(model=self.ovoz_model, file=b)
             return "(ovozli xabar) " + r.text
         except Exception:
@@ -371,6 +377,9 @@ class Lichka:
             await self.guruhga_yoz(bot, ch, f"❌ {ch['ism']} zakazni bekor qildi",
                                    reply_to_message_id=ch.get("guruh_msg"), allow_sending_without_reply=True)
             ch["zakaz"] = None
+        elif holat == "shikoyat":
+            await self.guruhga_yoz(bot, ch, (f"❗ Mijoz shikoyati\n👤 {(ch.get('karta') or {}).get('nomi') or ch['ism']}\n\n"
+                                             + self.oxirgi_matn(ch))[:4000])
         # Tahlil paytida yangi xabar kelgan bo'lsa, u keyingi navbatda ishlanadi.
         yangi_bor = len(ch["tarix"]) != soni or ch["tarix"][-1]["vaqt"] != oxirgi
         ch["kutmoqda"] = yangi_bor and ch["tarix"][-1]["kim"] == "mijoz"
