@@ -318,10 +318,11 @@ def test_bekor_zakaz_tasdiqlanmaydi(s):
 def test_qolda_yozilgan_zakazga_tugma(s):
     async def f():
         s.l.d["xotam"] = 8
-        x = AsyncMock(); x.chat = N(id=GURUH); x.is_topic_message = True; x.message_thread_id = 3
+        x = AsyncMock(); x.chat = N(id=GURUH); x.is_topic_message = True; x.message_thread_id = 3; x.text = "/tugma 41.1,69.2"
         x.reply_to_message = N(text="Mijoz: Test", caption=None)
         await s.l.tugma_qoy(N(effective_message=x), s.c)
         assert guruh(s)[0].args[1] == "Mijoz: Test" and guruh(s)[0].kwargs["message_thread_id"] == 3
+        assert "~41.1,69.2" in str(guruh(s)[0].kwargs["reply_markup"])
         await bos(s, 10, "xotam:yoq", 8, "Xotam")
         assert "otkaz qildi" in guruh(s)[1].args[1]
         await bos(s, 10, "xotam:qayt", 8, "Xotam"); await bos(s, 10, "xotam:ha", 8, "Xotam"); await bos(s, 10, "menejer:ha")

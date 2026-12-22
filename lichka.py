@@ -686,7 +686,9 @@ class Lichka:
             return await m.reply_text("Zakaz yozilgan xabarga reply qilib /tugma deb yozing")
         q = {a.strip(): b.strip() for a, _, b in (x.partition(":") for x in matn.splitlines())}
         manzil = q.get("Yetkazib berish joyi")
-        nuqta = linkdagi_nuqta(matn)
+        # /tugma 41.31,69.24 deb nuqtani ham berish mumkin
+        berilgan = re.search(r"(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)", m.text or "")
+        nuqta = [float(berilgan[1]), float(berilgan[2])] if berilgan else linkdagi_nuqta(matn)
         joy = {"nuqta": nuqta} if nuqta else {"qidir": ", ".join(x for x in (q.get("Mijoz"), manzil) if x)} if manzil else None
         x = await c.bot.send_message(self.guruh_id, matn, reply_markup=self.tugma(joy=joy),
                                      message_thread_id=m.message_thread_id if m.is_topic_message else None)
