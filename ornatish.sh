@@ -46,7 +46,7 @@ EnvironmentFile=$SOZLAMA
 ExecStart=$JOY/venv/bin/python bot.py
 Restart=always
 RestartSec=5
-MemoryMax=400M
+MemoryMax=250M
 
 [Install]
 WantedBy=multi-user.target
