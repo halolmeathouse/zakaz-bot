@@ -1,5 +1,7 @@
+import asyncio
 import json,os,logging
 from datetime import datetime,time,timedelta
+from anthropic import Anthropic
 from openai import OpenAI
 from telegram import Update,KeyboardButton,ReplyKeyboardMarkup,ReplyKeyboardRemove,InlineKeyboardButton,InlineKeyboardMarkup
 from telegram.ext import ApplicationBuilder,CommandHandler,MessageHandler,ConversationHandler,CallbackQueryHandler,filters
@@ -11,8 +13,9 @@ logging.getLogger("httpx").setLevel(logging.WARNING)  # httpx logida bot tokeni 
 
 TOKEN=os.environ["TELEGRAM_TOKEN"]
 GURUH_ID=int(os.environ.get("GURUH_ID","-1004434755515"))
-OPENAI_KEY=os.environ["OPENAI_API_KEY"]
-AI_MODEL=os.environ.get("AI_MODEL","gpt-6-luna")
+OPENAI_KEY=os.environ.get("OPENAI_API_KEY")
+CLAUDE=bool(os.environ.get("ANTHROPIC_API_KEY"))
+AI_MODEL=os.environ.get("AI_MODEL") or ("claude-opus-5-6" if CLAUDE else "gpt-6-luna")
 DATA_DIR=os.environ.get("DATA_DIR",".")
 MIJOZLAR_FAYL=os.path.join(DATA_DIR,"mijozlar.json")
 SUHBATLAR_FAYL=os.path.join(DATA_DIR,"suhbatlar.json")
@@ -86,7 +89,17 @@ Telegram: @meathousebuyurtma01, @meathousebuyurtma02
 Savdo menejerlari: Bunyodbek Mardiqulov, Fathulla Abdusamatov
 """
 
-openai_client = OpenAI(api_key=OPENAI_KEY)
+ai_client = Anthropic() if CLAUDE else OpenAI(api_key=OPENAI_KEY)
+
+def ai_sora(qoida,savol,uzunlik):
+    if CLAUDE:
+        r=ai_client.beta.messages.create(model=AI_MODEL,max_tokens=4000,system=qoida,output_config={"effort":"low"},
+            betas=["server-side-fallback-2026-07-01"],fallbacks="default",messages=[{"role":"user","content":savol}])
+        if r.stop_reason!="end_turn":raise RuntimeError(r.stop_reason)
+        return next(x.text for x in r.content if x.type=="text")
+    r=ai_client.chat.completions.create(model=AI_MODEL,extra_body={"reasoning_effort":"none"},max_completion_tokens=uzunlik,
+        messages=[{"role":"system","content":qoida},{"role":"user","content":savol}])
+    return r.choices[0].message.content
 
 def ml():
     if os.path.exists(MIJOZLAR_FAYL):
@@ -125,30 +138,16 @@ def qolip(data,user):
 
 async def niyat_aniqlash(matn):
     try:
-        response=openai_client.chat.completions.create(
-            model=AI_MODEL,extra_body={"reasoning_effort":"none"},
-            messages=[
-                {"role":"system","content":"Foydalanuvchi xabarini tahlil qiling. Agar u buyurtma bermoqchi, zakaz qoldirmoqchi, mahsulot sotib olmoqchi bo'lsa (masalan: 'buyurtma bermoqchiman', 'zakaz berish kk', 'menga goshtdan kerak', 'tovuq fille kerak edi', 'sotib olmoqchiman' va h.k.) — faqat 'HA' deb javob bering. Aks holda (oddiy savol, salomlashish, narx so'rash va h.k. bo'lsa) — faqat 'YOQ' deb javob bering. Boshqa hech narsa yozmang."},
-                {"role":"user","content":matn}
-            ],
-            max_completion_tokens=16
-        )
-        return "HA" in response.choices[0].message.content.upper()
+        javob=await asyncio.to_thread(ai_sora,"Foydalanuvchi xabarini tahlil qiling. Agar u buyurtma bermoqchi, zakaz qoldirmoqchi, mahsulot sotib olmoqchi bo'lsa (masalan: 'buyurtma bermoqchiman', 'zakaz berish kk', 'menga goshtdan kerak', 'tovuq fille kerak edi', 'sotib olmoqchiman' va h.k.) — faqat 'HA' deb javob bering. Aks holda (oddiy savol, salomlashish, narx so'rash va h.k. bo'lsa) — faqat 'YOQ' deb javob bering. Boshqa hech narsa yozmang.",matn,16)
+        return "HA" in javob.upper()
     except Exception as e:
         print(e)
         return False
 
 async def ai_javob(savol):
     try:
-        response=openai_client.chat.completions.create(
-            model=AI_MODEL,extra_body={"reasoning_effort":"none"},
-            messages=[
-                {"role":"system","content":"Siz Halol Meat House kompaniyasining do'stona yordamchi botisiz. O'zbek tilida javob bering.\n\nKompaniya, mahsulotlar, narxlar, yetkazib berish yoki buyurtma haqida savol bo'lsa, quyidagi ma'lumotlardan foydalaning:\n\n"+KOMPANIYA_MALUMOT+"\n\nAgar savol kompaniyaga aloqasi bo'lmagan umumiy mavzuda bo'lsa (masalan ob-havo, umumiy bilim, maslahat va h.k.), erkin va tabiiy javob bering — bunday holatlarda menejerga yo'naltirish shart emas. Faqat kompaniyaning aniq narx yoki shartlari haqida so'ralib, javobi yuqoridagi ma'lumotlarda umuman bo'lmasa, savdo menejeri bilan bog'lanishni tavsiya qiling: +998 95 104 01 02."},
-                {"role":"user","content":savol}
-            ],
-            max_completion_tokens=500
-        )
-        return response.choices[0].message.content
+        javob=await asyncio.to_thread(ai_sora,"Siz Halol Meat House kompaniyasining do'stona yordamchi botisiz. O'zbek tilida javob bering.\n\nKompaniya, mahsulotlar, narxlar, yetkazib berish yoki buyurtma haqida savol bo'lsa, quyidagi ma'lumotlardan foydalaning:\n\n"+KOMPANIYA_MALUMOT+"\n\nAgar savol kompaniyaga aloqasi bo'lmagan umumiy mavzuda bo'lsa (masalan ob-havo, umumiy bilim, maslahat va h.k.), erkin va tabiiy javob bering — bunday holatlarda menejerga yo'naltirish shart emas. Faqat kompaniyaning aniq narx yoki shartlari haqida so'ralib, javobi yuqoridagi ma'lumotlarda umuman bo'lmasa, savdo menejeri bilan bog'lanishni tavsiya qiling: +998 95 104 01 02.",savol,500)
+        return javob
     except Exception as e:
         print(e)
         return "Hozircha javob berib bo'lmayapti. Iltimos, menejerimiz bilan bog'laning: +998 95 104 01 02"

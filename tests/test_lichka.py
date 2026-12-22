@@ -326,3 +326,19 @@ def test_qolda_yozilgan_zakazga_tugma(s):
         await bos(s, 10, "xotam:qayt", 8, "Xotam"); await bos(s, 10, "xotam:ha", 8, "Xotam"); await bos(s, 10, "menejer:ha")
         assert s.l.d["tasdiq"]["10"]["aytildi"] and not mijoz(s)
     yur(f)
+
+
+def test_claude_bilan_zakaz_va_rasm(s):
+    async def f():
+        create = AsyncMock(return_value=N(stop_reason="end_turn", usage=N(input_tokens=1, cache_read_input_tokens=0, output_tokens=1), content=[
+            N(type="thinking"), N(type="text", text=json.dumps(dict(holat="yangi_zakaz", javob="", zakaz=z())))]))
+        s.l.claude, s.l.ai = N(beta=N(messages=N(create=create))), None
+        p = AsyncMock(); p.file_size = 10; p.mime_type = "image/png"; p.get_file.return_value.download_as_bytearray.return_value = bytearray(b"x")
+        await s.l.xabar(m(None, photo=[p]), s.c); await s.l.xabar(m(None, voice=AsyncMock()), s.c); await asyncio.sleep(.1)
+        k = create.call_args.kwargs["messages"][0]["content"]
+        assert k[0]["source"] == {"type": "base64", "media_type": "image/png", "data": "eA=="} and "eshita olmadi" in k[1]["text"]
+        assert len(guruh(s)) == 1 and "20 kg" in guruh(s)[0].args[1]
+        create.return_value.stop_reason = "refusal"
+        await s.l.xabar(m("5 kg"), s.c); await asyncio.sleep(.1)
+        assert "o'qiy olmadi" in guruh(s)[1].args[1]
+    yur(f)

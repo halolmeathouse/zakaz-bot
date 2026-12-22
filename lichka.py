@@ -7,6 +7,7 @@ import asyncio, base64, io, json, logging, os, re
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from anthropic import AsyncAnthropic
 from openai import AsyncOpenAI
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.error import BadRequest
@@ -84,6 +85,7 @@ javob: mijozga 1-3 gapli xushmuomala javob, mijoz yozgan til va yozuvda (o'zbek 
 - Narx mijozga qarab farq qiladi. "Mijoz kartasi"da nomi bor mijozga narx aytmang: narxni menejer aytishini yozing.
   Yangi mijozga ro'yxatdagi narxni "taxminan" deb ayting va aniq narxni menejer tasdiqlashini qo'shing. Jami summani hisoblamang.
 - Shikoyatga: uzr so'rang va gapini sotuv bo'limiga yetkazganingizni, menejer bog'lanishini ayting. Sabab yoki va'da aytmang.
+- "[ovozli xabar, bot eshita olmadi]" bo'lsa: ovozni menejer eshitishini, zakaz bo'lsa yozib yuborishini so'rang.
 - To'lov, qarz, chek, shaxsiy gap, "rahmat", "ok" va tushunarsiz xabarlarga BO'SH qator qaytaring:
   ularga menejer o'zi javob beradi."""
 
@@ -121,11 +123,13 @@ ROLLAR = {"menejer": "Menejer", "xotam": "Xotam aka"}
 
 
 class Lichka:
-    def __init__(self, guruh_id, admin_id, malumot, model, openai_key, papka=".", ai=None, mavzu_id=None):
+    def __init__(self, guruh_id, admin_id, malumot, model, openai_key, papka=".", ai=None, mavzu_id=None, claude=None):
         self.mavzu_id = mavzu_id
         self.guruh_id, self.admin_id, self.malumot, self.model = guruh_id, admin_id, malumot, model
         self.ovoz_model = os.environ.get("OVOZ_MODEL", "gpt-transcribe")
-        self.ai = ai or AsyncOpenAI(api_key=openai_key, timeout=60, max_retries=3)
+        # ANTHROPIC_API_KEY bo'lsa matn va rasmni Claude o'qiydi. Ovozni faqat OpenAI kaliti bor bo'lsa eshitadi.
+        self.claude = claude or (AsyncAnthropic(timeout=90, max_retries=3) if os.environ.get("ANTHROPIC_API_KEY") else None)
+        self.ai = ai or (AsyncOpenAI(api_key=openai_key, timeout=60, max_retries=3) if openai_key else None)
         self.fayl = os.path.join(papka, "lichka.json")
         self.vazifa, self.qulf, self.ulanish, self.rasm = {}, {}, {}, {}
         self.d = {"egalar": [], "chatlar": {}, "yangilik": "", "guruhlar": {}}
@@ -299,6 +303,8 @@ class Lichka:
             log.exception("Rasm olinmadi")
 
     async def ovoz(self, m, c):
+        if not self.ai:
+            return "[ovozli xabar, bot eshita olmadi]"
         try:
             f = await (m.voice or m.audio or m.video_note).get_file()
             b = io.BytesIO(bytes(await f.download_as_bytearray()))
@@ -340,17 +346,36 @@ class Lichka:
             except Exception:
                 log.exception("Lichka xabari ishlanmadi: %s", kalit)
 
+    async def claude_tahlil(self, qoida, savol, rasmlar):
+        mazmun = []
+        for x in rasmlar:
+            tur, b64 = x.removeprefix("data:").split(";base64,", 1)
+            mazmun.append({"type": "image", "source": {"type": "base64", "media_type": tur, "data": b64}})
+        r = await self.claude.beta.messages.create(
+            model=self.model, max_tokens=16000,
+            betas=["server-side-fallback-2026-07-01"], fallbacks="default",
+            system=[{"type": "text", "text": qoida, "cache_control": {"type": "ephemeral", "ttl": "1h"}}],
+            output_config={"effort": "low", "format": {"type": "json_schema", "schema": ZAKAZ_SXEMA["schema"]}},
+            messages=[{"role": "user", "content": [*mazmun, {"type": "text", "text": savol}]}])
+        log.info("Claude: kirish %s, keshdan %s, chiqish %s", r.usage.input_tokens, r.usage.cache_read_input_tokens, r.usage.output_tokens)
+        if r.stop_reason != "end_turn":
+            raise RuntimeError(f"Claude javobi yaroqsiz: {r.stop_reason}")
+        return json.loads(next(b.text for b in r.content if b.type == "text"))
+
     async def tahlil(self, ch, rasmlar=()):
         joriy = ch["zakaz"] if ch["zakaz"] and hozir() - datetime.fromisoformat(ch["zakaz_vaqt"]) < ZAKAZ_ESKIRISHI else None
         suhbat = "\n".join(f"[{t['vaqt'][:16]}] {t['kim']}{' ' + t['nom'] if t.get('nom') else ''}: {t['matn']}" for t in ch["tarix"])
+        qoida = QOIDA + "\n\nKompaniya va narxlar:\n" + self.malumot
+        savol = (f"Hozir: {hozir():%Y-%m-%d %H:%M}\nHozirgi e'lon: {self.d.get('yangilik') or 'yoq'}\nJoriy zakaz: "
+                 f"{json.dumps(joriy, ensure_ascii=False) if joriy else 'yoq'}\nMijoz kartasi: "
+                 f"{json.dumps(ch.get('karta') or {}, ensure_ascii=False)}\n\nSuhbat:\n{suhbat}")
+        if self.claude:
+            return await self.claude_tahlil(qoida, savol, rasmlar), joriy
         r = await self.ai.chat.completions.create(
             model=self.model, response_format={"type": "json_schema", "json_schema": ZAKAZ_SXEMA},
-            messages=[{"role": "system", "content": QOIDA + "\n\nHozirgi e'lon: " + (
-                self.d.get("yangilik") or "yo'q") + "\n\nKompaniya va narxlar:\n" + self.malumot},
-                      {"role": "user", "content": [*({"type": "image_url", "image_url": {"url": x}} for x in rasmlar), {
-                       "type": "text", "text": f"Hozir: {hozir():%Y-%m-%d %H:%M}\nJoriy zakaz: "
-                       f"{json.dumps(joriy, ensure_ascii=False) if joriy else 'yoq'}\nMijoz kartasi: "
-                       f"{json.dumps(ch.get('karta') or {}, ensure_ascii=False)}\n\nSuhbat:\n{suhbat}"}]}])
+            messages=[{"role": "system", "content": qoida},
+                      {"role": "user", "content": [*({"type": "image_url", "image_url": {"url": x}} for x in rasmlar),
+                                                   {"type": "text", "text": savol}]}])
         return json.loads(r.choices[0].message.content), joriy
 
     async def ishla(self, kalit, bot):

@@ -24,10 +24,17 @@ SOZLAMA=/etc/zakaz-bot.env
 if [ ! -f "$SOZLAMA" ] || [ "${1:-}" = kalit ]; then
   # Yozilgan narsa ekranda ko'rinmaydi.
   read -rsp "Telegram bot tokeni (BotFather bergan): " TOKEN; echo; TOKEN=${TOKEN//[[:space:]]/}
-  read -rsp "OpenAI kaliti (sk-...): " KALIT; echo; KALIT=${KALIT//[[:space:]]/}
+  # KALIT_FAYL berilsa, undagi ANTHROPIC_API_KEY ishlatiladi (kalit ekranga chiqmaydi).
+  if [ -n "${KALIT_FAYL:-}" ]; then
+    NOM=ANTHROPIC_API_KEY
+    KALIT=$(sed -n 's/^ANTHROPIC_API_KEY=//p' "$KALIT_FAYL" | tail -1 | tr -d "\"' \r")
+  else
+    read -rsp "AI kaliti (OpenAI yoki Claude, sk-...): " KALIT; echo; KALIT=${KALIT//[[:space:]]/}
+    case "$KALIT" in sk-ant-*) NOM=ANTHROPIC_API_KEY ;; *) NOM=OPENAI_API_KEY ;; esac
+  fi
   [ -n "$TOKEN" ] && [ -n "$KALIT" ] || { echo "Token yoki kalit bo'sh qoldi"; exit 1; }
   ( umask 077
-    { printf 'TELEGRAM_TOKEN=%s\nOPENAI_API_KEY=%s\nDATA_DIR=/var/lib/zakaz-bot\n' "$TOKEN" "$KALIT"
+    { printf 'TELEGRAM_TOKEN=%s\n%s=%s\nDATA_DIR=/var/lib/zakaz-bot\n' "$TOKEN" "$NOM" "$KALIT"
       for x in GURUH_ID MAVZU_ID ADMIN_ID XOTAM_ID RUXSAT_AKKAUNTLAR; do
         if [ -n "${!x:-}" ]; then printf '%s=%s\n' "$x" "${!x}"; fi
       done; } > "$SOZLAMA" )

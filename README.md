@@ -50,3 +50,7 @@ curl -fsSLO https://raw.githubusercontent.com/halolmeathouse/zakaz-bot/lichka-za
 GURUH_ID=... MAVZU_ID=... bash ornatish.sh
 ```
 Bot tokeni va OpenAI kalitini serverning o'zida so'raydi. Keyingi safar `bash ornatish.sh` botni yangilaydi, `journalctl -u zakaz-bot -n 50` esa jurnalini ko'rsatadi.
+
+## AI kaliti
+
+Bittasi yetadi: `ANTHROPIC_API_KEY` (Claude, standart model `claude-opus-5-6`) yoki `OPENAI_API_KEY` (`gpt-6-luna`). Ikkalasi bo'lsa, matn va rasmni Claude, ovozni OpenAI o'qiydi. Faqat Claude bo'lsa, bot ovozli xabarni eshitmaydi va mijozdan yozib yuborishni so'raydi. Modelni `AI_MODEL` bilan almashtirish mumkin.
