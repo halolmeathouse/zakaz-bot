@@ -40,7 +40,7 @@ Sotuv guruhi a'zolari xodim hisoblanadi, qolganlar mijoz. Mijoz guruhida bot faq
 - Mijoz telefon yoki manzilni keyin yozsa, guruhdagi xabar yangilanadi. Tasdiq yoki otkaz bosilgan bo'lsa, "BUYURTMA O'ZGARDI" degan yangi xabar chiqadi.
 - Menejer lichkada o'zi yozsa, bot 30 daqiqa jim turadi (`MENEJER_PAUZA`), zakaz esa guruhga tushaveradi.
 - AI ishlamay qolsa, mijoz yozgani o'zgarishsiz guruhga boradi.
-- Lichkadagi yozishmalar zakazni tushunish uchun OpenAI'ga yuboriladi, 16 xonali karta raqamlari oldin yashiriladi. Xodimlar chatini ulash sozlamasida chiqarib qo'ying.
+- Lichkadagi yozishmalar zakazni tushunish uchun tanlangan AI xizmatiga (Anthropic yoki OpenAI) yuboriladi, 16 xonali karta raqamlari oldin yashiriladi. Xodimlar chatini ulash sozlamasida chiqarib qo'ying.
 
 Testlar: `pip install pytest && python -m pytest`
 
@@ -49,7 +49,7 @@ Testlar: `pip install pytest && python -m pytest`
 curl -fsSLO https://raw.githubusercontent.com/halolmeathouse/zakaz-bot/lichka-zakaz/ornatish.sh
 GURUH_ID=... MAVZU_ID=... bash ornatish.sh
 ```
-Bot tokeni va OpenAI kalitini serverning o'zida so'raydi. Keyingi safar `bash ornatish.sh` botni yangilaydi, `journalctl -u zakaz-bot -n 50` esa jurnalini ko'rsatadi.
+Bot tokeni va AI kalitini serverning o'zida so'raydi. Keyingi safar `bash ornatish.sh` botni yangilaydi, `journalctl -u zakaz-bot -n 50` esa jurnalini ko'rsatadi.
 
 ## AI kaliti
 
