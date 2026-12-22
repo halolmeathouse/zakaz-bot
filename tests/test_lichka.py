@@ -55,6 +55,12 @@ def mijoz(s): return [a for a in s.bot.send_message.call_args_list if a.args[0] 
 def yur(f): asyncio.run(f())
 
 
+async def bos(s, msg, tugma, kim=5, ism="Bunyod"):
+    q = AsyncMock(); q.data = "lt:" + tugma; q.message = N(chat=N(id=GURUH), message_id=msg); q.from_user = N(id=kim, first_name=ism)
+    await s.l.tasdiq(N(callback_query=q), s.c)
+    return q
+
+
 def test_ketma_ket_xabarlar_bitta_zakaz(s):
     async def f():
         s.ai.navbat = [dict(holat="yangi_zakaz", javob="Telefoningiz?", zakaz=z())]
@@ -73,9 +79,7 @@ def test_ozgarish_tahrirlaydi_qabuldan_keyin_yangi_xabar(s):
         await s.l.xabar(m(), s.c); await asyncio.sleep(.08)
         await s.l.xabar(m("+998"), s.c); await asyncio.sleep(.08)
         assert len(guruh(s)) == 1 and "+998" in s.bot.edit_message_text.call_args.args[0]
-        q = AsyncMock(); q.data = "lqabul:" + KALIT; q.message = N(chat=N(id=GURUH), message_id=10); q.from_user = N(first_name="Bunyod")
-        await s.l.qabul(N(callback_query=q), s.c)
-        assert "qabul qildi" in mijoz(s)[-1].args[1]
+        await bos(s, 10, "menejer:ha")
         await s.l.xabar(m("Chilonzor"), s.c); await asyncio.sleep(.08)
         assert len(guruh(s)) == 2 and "O'ZGARDI" in guruh(s)[1].args[1]
     yur(f)
@@ -261,4 +265,50 @@ def test_dumaloq_videodagi_shikoyat_guruhga_tushadi(s):
         assert s.ai.audio.transcriptions.create.call_args.kwargs["file"].name == "ovoz.mp4"
         assert len(guruh(s)) == 1 and "shikoyati" in guruh(s)[0].args[1] and "qotib qolibdi" in guruh(s)[0].args[1]
         assert "Uzr" in mijoz(s)[0].args[1] and not s.l.d["chatlar"][KALIT].get("zakaz")
+    yur(f)
+
+
+def test_ikki_tasdiq_va_otkaz(s):
+    async def f():
+        s.l.d["xotam"] = 8
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z()), dict(holat="yangi_zakaz", javob="", zakaz=z())]
+        await s.l.xabar(m(), s.c); await asyncio.sleep(.08)
+        await s.l.xabar(m("yana zakaz"), s.c); await asyncio.sleep(.08)
+        assert [len(x) for x in guruh(s)[0].kwargs["reply_markup"].inline_keyboard] == [2, 2]
+        # Birinchi zakaz ikkinchisi kelgandan keyin ham tasdiqlanadi.
+        q = await bos(s, 10, "menejer:ha")
+        assert "Bunyod" in q.edit_message_reply_markup.call_args.args[0].inline_keyboard[0][0].text and not mijoz(s)
+        q = await bos(s, 10, "xotam:ha")
+        assert "faqat Xotam aka" in q.answer.call_args.args[0] and not mijoz(s)
+        await bos(s, 10, "xotam:ha", 8, "Xotam")
+        assert "tasdiqlandi" in mijoz(s)[0].args[1]
+        await bos(s, 10, "xotam:qayt", 8, "Xotam")
+        assert s.l.d["tasdiq"]["10"]["xotam"]["ha"]
+        # Otkaz guruhga chiqadi, mijozga bormaydi; bosgan odam qaytarib oladi.
+        await bos(s, 11, "xotam:yoq", 8, "Xotam")
+        assert "Xotam aka otkaz qildi" in guruh(s)[-1].args[1] and len(mijoz(s)) == 1
+        await bos(s, 11, "xotam:qayt", 9, "Begona")
+        assert "xotam" in s.l.d["tasdiq"]["11"]
+        await bos(s, 11, "xotam:qayt", 8, "Xotam")
+        assert "xotam" not in s.l.d["tasdiq"]["11"]
+    yur(f)
+
+
+def test_lavozimni_faqat_admin_beradi(s):
+    async def f():
+        for kim, natija in ((55, None), (ADMIN, 8)):
+            x = AsyncMock(); x.text = "/xotam"; x.chat = N(id=GURUH); x.from_user = N(id=kim)
+            x.reply_to_message = N(from_user=N(id=8, is_bot=False, first_name="Xotam"), forum_topic_created=None)
+            await s.l.lavozim(N(effective_message=x), s.c)
+            assert s.l.d.get("xotam") == natija
+    yur(f)
+
+
+def test_bekor_zakaz_tasdiqlanmaydi(s):
+    async def f():
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z()), dict(holat="zakaz_bekor", javob="", zakaz=z(mahsulotlar=[]))]
+        await s.l.xabar(m(), s.c); await asyncio.sleep(.08)
+        await s.l.xabar(m("kerakmas"), s.c); await asyncio.sleep(.08)
+        q = await bos(s, 10, "menejer:ha")
+        assert "bekor" in q.answer.call_args.args[0] and "menejer" not in s.l.d["tasdiq"]["10"]
     yur(f)

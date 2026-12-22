@@ -77,7 +77,7 @@ Aytilmagan maydon bo'sh qator bo'lsin.
 - yetkazish: "ertaga" kabi so'zni sana bilan yozing. Soat 00:00-05:00 da "ertaga" noaniq: mijoz so'zini ham yozing.
 
 javob: mijozga 1-3 gapli xushmuomala javob, mijoz yozgan til va yozuvda (o'zbek lotin/kirill yoki rus).
-- Zakaz bo'lsa: mahsulot va miqdorni takrorlab, zakaz sotuv bo'limiga yuborilganini va menejer tasdiqlashini ayting.
+- Zakaz bo'lsa: mahsulot va miqdorni takrorlab, zakaz sotuv bo'limiga yuborilganini va tasdiqlangach xabar berilishini ayting.
 - Faqat zarurini va bitta xabarda so'rang: mahsulot yoki miqdor tushunarsiz bo'lsa, yoki "Mijoz kartasi"da yo'q
   va aytilmagan do'kon nomi, telefon, manzil. Avval so'ralgan narsani qayta so'ramang.
 - Zakaz tasdiqlandi, yetkaziladi yoki mahsulot bor deb va'da bermang, chegirma bermang.
@@ -117,6 +117,9 @@ def zakaz_matni(ch, sarlavha="Yangi buyurtma"):
     return "\n".join(q)[:4000]
 
 
+ROLLAR = {"menejer": "Menejer", "xotam": "Xotam aka"}
+
+
 class Lichka:
     def __init__(self, guruh_id, admin_id, malumot, model, openai_key, papka=".", ai=None, mavzu_id=None):
         self.mavzu_id = mavzu_id
@@ -130,6 +133,10 @@ class Lichka:
             with open(self.fayl, encoding="utf-8") as f:
                 self.d = json.load(f)
         self.d.setdefault("guruhlar", {})
+        self.d.setdefault("tasdiq", {})
+        self.d.setdefault("menejerlar", [])
+        if os.environ.get("XOTAM_ID"):
+            self.d.setdefault("xotam", int(os.environ["XOTAM_ID"]))
         self.xodim = {}
         self.d["egalar"] = sorted(set(self.d["egalar"]) | {
             int(x) for x in os.environ.get("RUXSAT_AKKAUNTLAR", "").replace(",", " ").split()})
@@ -366,7 +373,7 @@ class Lichka:
         if holat in ("zakaz_ozgardi", "zakaz_bekor") and not joriy:
             holat = "yangi_zakaz" if holat == "zakaz_ozgardi" else "zakaz_emas"
         if holat == "yangi_zakaz" and n["zakaz"]["mahsulotlar"]:
-            ch.update(zakaz=n["zakaz"], zakaz_vaqt=hozir().isoformat(), qabul=None, guruh_msg=None,
+            ch.update(zakaz=n["zakaz"], zakaz_vaqt=hozir().isoformat(), guruh_msg=None,
                       asl=self.oxirgi_matn(ch))
             await self.guruhga(kalit, ch, bot)
         elif holat == "zakaz_ozgardi" and n["zakaz"]["mahsulotlar"] and n["zakaz"] != joriy:
@@ -377,6 +384,7 @@ class Lichka:
             await self.guruhga_yoz(bot, ch, f"❌ {ch['ism']} zakazni bekor qildi",
                                    reply_to_message_id=ch.get("guruh_msg"), allow_sending_without_reply=True)
             ch["zakaz"] = None
+            self.d["tasdiq"].get(str(ch.get("guruh_msg")), {})["eskirgan"] = True
         elif holat == "shikoyat":
             await self.guruhga_yoz(bot, ch, (f"❗ Mijoz shikoyati\n👤 {(ch.get('karta') or {}).get('nomi') or ch['ism']}\n\n"
                                              + self.oxirgi_matn(ch))[:4000])
@@ -404,10 +412,21 @@ class Lichka:
         return True
 
     # ---- guruh ----
-    def tugma(self, kalit, ch):
-        q = ch.get("qabul")
-        return InlineKeyboardMarkup([[InlineKeyboardButton(f"✅ {q} qabul qildi", callback_data="done") if q else
-                                      InlineKeyboardButton("✅ Qabul qilish", callback_data="lqabul:" + kalit)]])
+    def tugma(self, msg_id=None):
+        """Har bir zakazda ikki qator: sotuv menejeri va Xotam aka alohida tasdiqlaydi yoki otkaz qiladi."""
+        t = self.d["tasdiq"].get(str(msg_id), {})
+        qator = []
+        for rol, nom in ROLLAR.items():
+            x = t.get(rol)
+            if x:
+                belgi = "✅" if x["ha"] else "❌"
+                kim = nom if rol == "xotam" else f"{nom} ({x['ism']})"
+                qator.append([InlineKeyboardButton(f"{belgi} {kim} {'tasdiqladi' if x['ha'] else 'otkaz qildi'}",
+                                                   callback_data=f"lt:{rol}:qayt")])
+            else:
+                qator.append([InlineKeyboardButton(f"✅ {nom}: tasdiq", callback_data=f"lt:{rol}:ha"),
+                              InlineKeyboardButton("❌ Otkaz", callback_data=f"lt:{rol}:yoq")])
+        return InlineKeyboardMarkup(qator)
 
     async def guruhga(self, kalit, ch, bot, ozgardi=False):
         karta = ch.setdefault("karta", {})
@@ -421,39 +440,92 @@ class Lichka:
             ch["lokatsiya_ketdi"] = ch["lokatsiya"]
 
     async def _guruhga(self, kalit, ch, bot, ozgardi):
-        if ozgardi and ch.get("guruh_msg") and not ch.get("qabul"):
+        t = self.d["tasdiq"].get(str(ch.get("guruh_msg")), {})
+        if ozgardi and ch.get("guruh_msg") and not any(x in t for x in ROLLAR):
             try:
                 await bot.edit_message_text(zakaz_matni(ch), chat_id=self.guruh_id, message_id=ch["guruh_msg"],
-                                            reply_markup=self.tugma(kalit, ch))
+                                            reply_markup=self.tugma(ch["guruh_msg"]))
                 return
             except BadRequest as e:
                 if "not modified" in str(e).lower():
                     return
                 log.warning("Guruhdagi zakaz tahrirlanmadi: %s", e)
-        # Menejer qabul qilib bo'lgan zakaz jimgina o'zgarmasin: yangi xabar chiqadi.
+        # Tasdiqlangan yoki otkaz qilingan zakaz jimgina o'zgarmasin: yangi xabar chiqadi.
         eski = ch.get("guruh_msg") if ozgardi else None
-        ch["qabul"] = None
+        if eski:
+            t["eskirgan"] = True
         m = await self.guruhga_yoz(bot, ch, zakaz_matni(ch, "✏️ BUYURTMA O'ZGARDI" if ozgardi else "Yangi buyurtma"),
-                                   reply_markup=self.tugma(kalit, ch), reply_to_message_id=eski,
+                                   reply_markup=self.tugma(), reply_to_message_id=eski,
                                    allow_sending_without_reply=True)
         ch["guruh_msg"] = m.message_id
+        self.d["tasdiq"][str(m.message_id)] = {"kalit": kalit}
+        for x in list(self.d["tasdiq"])[:-1000]:
+            del self.d["tasdiq"][x]
         self.saqla()
 
-    async def qabul(self, u, c):
+    async def tasdiq(self, u, c):
         q = u.callback_query
-        kalit = q.data.split(":", 1)[1]
-        ch = self.d["chatlar"].get(kalit)
+        _, rol, amal = q.data.split(":")
+        t = self.d["tasdiq"].get(str(q.message.message_id))
+        ch = self.d["chatlar"].get(t["kalit"]) if t else None
         if q.message.chat.id != self.guruh_id:
             return await q.answer()
-        if not ch or ch.get("guruh_msg") != q.message.message_id:
-            return await q.answer("Bu zakaz eskirgan, lichkani tekshiring", show_alert=True)
-        if ch.get("qabul"):
-            return await q.answer(f"{ch['qabul']} qabul qilib bo'lgan")
-        ch["qabul"] = q.from_user.first_name
+        if not ch or t.get("eskirgan"):
+            return await q.answer("Bu zakaz o'zgargan yoki bekor qilingan, pastdagi xabarni ko'ring", show_alert=True)
+        kim = q.from_user
+        if rol == "xotam" and kim.id != self.d.get("xotam"):
+            return await q.answer("Bu tugmani faqat Xotam aka bosadi" if self.d.get("xotam") else
+                                  "Admin Xotam akaning xabariga reply qilib /xotam deb yozsin", show_alert=True)
+        if rol == "menejer" and self.d["menejerlar"] and kim.id not in self.d["menejerlar"]:
+            return await q.answer("Bu tugmani faqat sotuv menejeri bosadi", show_alert=True)
+        bor = t.get(rol)
+        if t.get("aytildi"):
+            return await q.answer("Zakaz tasdiqlangan, mijozga xabar ketgan. O'zgarish bo'lsa, mijozga lichkada yozing", show_alert=True)
+        if amal == "qayt":
+            # Adashib bosilgan bo'lsa, faqat bosgan odam qaytarib oladi.
+            if not bor:
+                return await q.answer()
+            if bor["id"] != kim.id:
+                return await q.answer(f"Buni faqat {bor['ism']} qaytarib oladi", show_alert=True)
+            del t[rol]
+        elif bor:
+            return await q.answer(f"{bor['ism']} javob berib bo'lgan")
+        else:
+            t[rol] = {"id": kim.id, "ism": kim.first_name, "ha": amal == "ha"}
+        hammasi = all(t.get(x, {}).get("ha") for x in ROLLAR)
+        if hammasi:
+            t["aytildi"] = True
         self.saqla()
         await q.answer()
-        await q.edit_message_reply_markup(self.tugma(kalit, ch))
-        await self.javob(ch, "✅ Zakazingizni menejerimiz qabul qildi. Rahmat!", c.bot)
+        await q.edit_message_reply_markup(self.tugma(q.message.message_id))
+        if hammasi:
+            await self.javob(ch, "✅ Zakazingiz tasdiqlandi. Rahmat!", c.bot)
+        elif amal == "yoq":
+            # Mijozga otkazni bot aytmaydi: sababini menejer tushuntiradi.
+            await self.guruhga_yoz(c.bot, ch, f"❌ {ROLLAR[rol] if rol == 'xotam' else kim.first_name} otkaz qildi. "
+                                   "Mijozga sababini menejer yozsin.", reply_to_message_id=q.message.message_id,
+                                   allow_sending_without_reply=True)
+
+    async def lavozim(self, u, c):
+        """Admin odamning xabariga reply qiladi: /xotam yoki /menejer (menejer qayta yozilsa, ro'yxatdan chiqadi)"""
+        m = u.effective_message
+        if m.chat.id != self.guruh_id or m.from_user.id != self.admin_id:
+            return
+        r = m.reply_to_message
+        if not r or not r.from_user or r.from_user.is_bot or r.forum_topic_created:
+            return await m.reply_text("Shu odamning xabariga reply qilib yozing")
+        kim, buyruq = r.from_user, m.text.split()[0].split("@")[0]
+        if buyruq == "/xotam":
+            self.d["xotam"] = kim.id
+            javob = f"✅ Xotam aka tugmasini endi faqat {kim.first_name} bosadi"
+        elif kim.id in self.d["menejerlar"]:
+            self.d["menejerlar"].remove(kim.id)
+            javob = f"✅ {kim.first_name} menejerlar ro'yxatidan chiqdi"
+        else:
+            self.d["menejerlar"].append(kim.id)
+            javob = f"✅ {kim.first_name} menejer sifatida qo'shildi"
+        self.saqla()
+        await m.reply_text(javob)
 
     async def guruh_id_ayt(self, u, c):
         m = u.effective_message
@@ -487,7 +559,7 @@ class Lichka:
                 ch["zakaz"][maydon] = karta.get(joy) or ch["zakaz"][maydon]
             self.saqla()
             await c.bot.edit_message_text(zakaz_matni(ch), chat_id=self.guruh_id, message_id=ch["guruh_msg"],
-                                          reply_markup=self.tugma(kalit, ch))
+                                          reply_markup=self.tugma(ch["guruh_msg"]))
         await m.reply_text(f"✅ Eslab qoldim: {karta['nomi']}")
 
     async def yonalt(self, u, c):
@@ -571,8 +643,8 @@ class Lichka:
     def ula(self, app):
         app.add_handler(TypeHandler(Update, self.update), group=-1)
         app.add_handler(MessageHandler(filters.Document.FileExtension("json") & filters.UpdateType.MESSAGE, self.kartalar))
-        app.add_handler(CallbackQueryHandler(self.qabul, pattern="^lqabul:"))
+        app.add_handler(CallbackQueryHandler(self.tasdiq, pattern="^lt:"))
         app.add_handler(CallbackQueryHandler(self.ruxsat, pattern="^lega:"))
         app.add_handler(CallbackQueryHandler(self.guruh_ruxsati, pattern="^lguruh:"))
-        for nom, f in (("id", self.guruh_id_ayt), ("mijoz", self.mijoz_kartasi), ("jim", self.jim), ("elon", self.yangilik), ("sinov", self.sinov), ("yonalt", self.yonalt)):
+        for nom, f in (("id", self.guruh_id_ayt), ("mijoz", self.mijoz_kartasi), ("jim", self.jim), ("elon", self.yangilik), ("sinov", self.sinov), ("yonalt", self.yonalt), ("xotam", self.lavozim), ("menejer", self.lavozim)):
             app.add_handler(CommandHandler(nom, f))

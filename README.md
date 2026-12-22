@@ -25,6 +25,9 @@ Sotuv guruhi a'zolari xodim hisoblanadi, qolganlar mijoz. Mijoz guruhida bot faq
 
 ## Buyruqlar
 - `/mijoz Do'kon nomi; manzil; telefon; doimiy izoh`: guruhda bot zakaziga reply qilib yoziladi. Bot mijozni eslab qoladi. Izoh masalan: `turini aytmasa, donar 30/70`.
+- Har bir zakaz tagida ikki qator tugma: menejer va Xotam aka alohida "tasdiq" yoki "otkaz" bosadi. Ikkalasi tasdiqlasa, mijozga xabar ketadi. Otkaz bo'lsa, mijozga menejer yozadi. Adashib bosgan odam tugmani qayta bosib qaytarib oladi.
+- `/xotam`: admin Xotam akaning guruhdagi xabariga reply qiladi, shundan keyin uning tugmasini faqat u bosadi (yoki serverda `XOTAM_ID`).
+- `/menejer`: admin menejerning xabariga reply qiladi. Hech kim qo'shilmasa, menejer tugmasini guruhdagi istalgan odam bosa oladi.
 - `/yonalt Mijoz nomi`: kerakli mavzuning ichida yoziladi. Shu mijoz zakazlari o'sha mavzuga tushadi.
 - Admin botga `kartalar.json` yuborsa, doimiy mijozlar ro'yxati yuklanadi.
 - `/jim`: zakazga reply. Bu mijozga bot javob yozmaydi, zakazi tushaveradi. Qayta yozilsa, bekor bo'ladi.
@@ -33,7 +36,7 @@ Sotuv guruhi a'zolari xodim hisoblanadi, qolganlar mijoz. Mijoz guruhida bot faq
 
 ## Qanday ishlaydi
 - Mijoz yozib bo'lgach 20 soniya kutadi (`LICHKA_KUTISH`), keyin zakazni bitta xabar qilib guruhga tashlaydi.
-- Mijoz telefon yoki manzilni keyin yozsa, guruhdagi xabar yangilanadi. Menejer qabul qilib bo'lgan bo'lsa, "BUYURTMA O'ZGARDI" degan yangi xabar chiqadi.
+- Mijoz telefon yoki manzilni keyin yozsa, guruhdagi xabar yangilanadi. Tasdiq yoki otkaz bosilgan bo'lsa, "BUYURTMA O'ZGARDI" degan yangi xabar chiqadi.
 - Menejer lichkada o'zi yozsa, bot 30 daqiqa jim turadi (`MENEJER_PAUZA`), zakaz esa guruhga tushaveradi.
 - AI ishlamay qolsa, mijoz yozgani o'zgarishsiz guruhga boradi.
 - Lichkadagi yozishmalar zakazni tushunish uchun OpenAI'ga yuboriladi, 16 xonali karta raqamlari oldin yashiriladi. Xodimlar chatini ulash sozlamasida chiqarib qo'ying.
