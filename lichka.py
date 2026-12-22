@@ -62,6 +62,7 @@ Aytilmagan maydon bo'sh qator bo'lsin.
   "50/50 8ta 30kg" = nomi "Donar 50/50", miqdor "8 ta, 30 kg dan". Ko'paytirib jami chiqarmang.
   Mijozlar xato va kirillda yozadi (катлет, нагест, stripsi, bekon). Aniq bo'lsa to'g'ri nomini yozing,
   aniq bo'lmasa mijoz yozganini o'zicha qoldiring. "pishgan", "xom", "yog'li", "60 sm" kabi belgilar nomida qolsin.
+  Faqat miqdor aytilib, mahsulot aytilmagan bo'lsa ("yana 5 kg qo'shing"), nomi "?" bo'lsin va javobda qaysi mahsulot ekanini so'rang.
 - izoh: o'rash, taksi, qaysi filialga, "avvalgisidek" kabi qo'shimcha gaplar.
 - yetkazish: "ertaga" kabi so'zni sana bilan yozing. Soat 00:00-05:00 da "ertaga" noaniq: mijoz so'zini ham yozing.
 
@@ -85,6 +86,7 @@ def zakaz_matni(ch, sarlavha="Yangi buyurtma"):
     nomi = z["mijoz"] or k.get("nomi") or ch["ism"]
     manzil, tel = z["manzil"] or k.get("manzil", ""), z["telefon"] or k.get("telefon", "")
     yoq = [n for n, v in (("telefon", tel), ("yetkazib berish joyi", manzil)) if not v]
+    yoq += ["qaysi mahsulot ekani" for m in z["mahsulotlar"] if m["nomi"].strip() in ("", "?")]
     yoq += [f"{m['nomi']} miqdori" for m in z["mahsulotlar"] if not m["miqdor"]]
     if not (z["mijoz"] or k.get("nomi")):
         yoq.insert(0, "do'kon nomi")

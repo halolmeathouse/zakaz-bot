@@ -223,3 +223,11 @@ def test_sinov_guruhga_yubormaydi(s):
         await s.l.sinov(N(effective_message=x), s.c)
         assert "20 kg" in x.reply_text.call_args.args[0] and not s.bot.send_message.called and not s.l.d["chatlar"]
     yur(f)
+
+
+def test_nomsiz_mahsulot_belgilanadi(s):
+    async def f():
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z(mahsulotlar=[{"nomi": "?", "miqdor": "5 kg"}]))]
+        await s.l.xabar(m("5 kg qo'shib qo'ying"), s.c); await asyncio.sleep(.08)
+        assert "qaysi mahsulot ekani" in guruh(s)[0].args[1]
+    yur(f)
