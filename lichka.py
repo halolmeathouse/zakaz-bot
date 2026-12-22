@@ -467,10 +467,11 @@ class Lichka:
         q = u.callback_query
         _, rol, amal = q.data.split(":")
         t = self.d["tasdiq"].get(str(q.message.message_id))
+        # Qo'lda yozilgan zakazga /tugma bilan qo'yilgan bo'lsa, mijoz chati yo'q.
         ch = self.d["chatlar"].get(t["kalit"]) if t else None
         if q.message.chat.id != self.guruh_id:
             return await q.answer()
-        if not ch or t.get("eskirgan"):
+        if not t or t.get("eskirgan"):
             return await q.answer("Bu zakaz o'zgargan yoki bekor qilingan, pastdagi xabarni ko'ring", show_alert=True)
         kim = q.from_user
         if rol == "xotam" and kim.id != self.d.get("xotam"):
@@ -480,7 +481,7 @@ class Lichka:
             return await q.answer("Bu tugmani faqat sotuv menejeri bosadi", show_alert=True)
         bor = t.get(rol)
         if t.get("aytildi"):
-            return await q.answer("Zakaz tasdiqlangan, mijozga xabar ketgan. O'zgarish bo'lsa, mijozga lichkada yozing", show_alert=True)
+            return await q.answer("Zakaz ikkala tomondan tasdiqlangan. O'zgarish bo'lsa, mijozga lichkada yozing", show_alert=True)
         if amal == "qayt":
             # Adashib bosilgan bo'lsa, faqat bosgan odam qaytarib oladi.
             if not bor:
@@ -498,13 +499,26 @@ class Lichka:
         self.saqla()
         await q.answer()
         await q.edit_message_reply_markup(self.tugma(q.message.message_id))
-        if hammasi:
+        if hammasi and ch:
             await self.javob(ch, "✅ Zakazingiz tasdiqlandi. Rahmat!", c.bot)
         elif amal == "yoq":
             # Mijozga otkazni bot aytmaydi: sababini menejer tushuntiradi.
-            await self.guruhga_yoz(c.bot, ch, f"❌ {ROLLAR[rol] if rol == 'xotam' else kim.first_name} otkaz qildi. "
-                                   "Mijozga sababini menejer yozsin.", reply_to_message_id=q.message.message_id,
+            await c.bot.send_message(self.guruh_id, f"❌ {ROLLAR[rol] if rol == 'xotam' else kim.first_name} otkaz qildi. "
+                                   "Mijozga sababini menejer yozsin.", message_thread_id=q.message.message_thread_id, reply_to_message_id=q.message.message_id,
                                    allow_sending_without_reply=True)
+
+    async def tugma_qoy(self, u, c):
+        """/tugma: qo'lda yozilgan zakazga reply qilinsa, bot uni tasdiq tugmalari bilan qayta tashlaydi."""
+        m = u.effective_message
+        if m.chat.id != self.guruh_id:
+            return
+        matn = m.reply_to_message and (m.reply_to_message.text or m.reply_to_message.caption)
+        if not matn:
+            return await m.reply_text("Zakaz yozilgan xabarga reply qilib /tugma deb yozing")
+        x = await c.bot.send_message(self.guruh_id, matn, reply_markup=self.tugma(),
+                                     message_thread_id=m.message_thread_id if m.is_topic_message else None)
+        self.d["tasdiq"][str(x.message_id)] = {"kalit": None}
+        self.saqla()
 
     async def lavozim(self, u, c):
         """Admin odamning xabariga reply qiladi: /xotam yoki /menejer (menejer qayta yozilsa, ro'yxatdan chiqadi)"""
@@ -646,5 +660,5 @@ class Lichka:
         app.add_handler(CallbackQueryHandler(self.tasdiq, pattern="^lt:"))
         app.add_handler(CallbackQueryHandler(self.ruxsat, pattern="^lega:"))
         app.add_handler(CallbackQueryHandler(self.guruh_ruxsati, pattern="^lguruh:"))
-        for nom, f in (("id", self.guruh_id_ayt), ("mijoz", self.mijoz_kartasi), ("jim", self.jim), ("elon", self.yangilik), ("sinov", self.sinov), ("yonalt", self.yonalt), ("xotam", self.lavozim), ("menejer", self.lavozim)):
+        for nom, f in (("id", self.guruh_id_ayt), ("mijoz", self.mijoz_kartasi), ("jim", self.jim), ("elon", self.yangilik), ("sinov", self.sinov), ("yonalt", self.yonalt), ("tugma", self.tugma_qoy), ("xotam", self.lavozim), ("menejer", self.lavozim)):
             app.add_handler(CommandHandler(nom, f))

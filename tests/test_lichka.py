@@ -56,7 +56,7 @@ def yur(f): asyncio.run(f())
 
 
 async def bos(s, msg, tugma, kim=5, ism="Bunyod"):
-    q = AsyncMock(); q.data = "lt:" + tugma; q.message = N(chat=N(id=GURUH), message_id=msg); q.from_user = N(id=kim, first_name=ism)
+    q = AsyncMock(); q.data = "lt:" + tugma; q.message = N(chat=N(id=GURUH), message_id=msg, message_thread_id=3); q.from_user = N(id=kim, first_name=ism)
     await s.l.tasdiq(N(callback_query=q), s.c)
     return q
 
@@ -311,4 +311,18 @@ def test_bekor_zakaz_tasdiqlanmaydi(s):
         await s.l.xabar(m("kerakmas"), s.c); await asyncio.sleep(.08)
         q = await bos(s, 10, "menejer:ha")
         assert "bekor" in q.answer.call_args.args[0] and "menejer" not in s.l.d["tasdiq"]["10"]
+    yur(f)
+
+
+def test_qolda_yozilgan_zakazga_tugma(s):
+    async def f():
+        s.l.d["xotam"] = 8
+        x = AsyncMock(); x.chat = N(id=GURUH); x.is_topic_message = True; x.message_thread_id = 3
+        x.reply_to_message = N(text="Mijoz: Test", caption=None)
+        await s.l.tugma_qoy(N(effective_message=x), s.c)
+        assert guruh(s)[0].args[1] == "Mijoz: Test" and guruh(s)[0].kwargs["message_thread_id"] == 3
+        await bos(s, 10, "xotam:yoq", 8, "Xotam")
+        assert "otkaz qildi" in guruh(s)[1].args[1]
+        await bos(s, 10, "xotam:qayt", 8, "Xotam"); await bos(s, 10, "xotam:ha", 8, "Xotam"); await bos(s, 10, "menejer:ha")
+        assert s.l.d["tasdiq"]["10"]["aytildi"] and not mijoz(s)
     yur(f)
