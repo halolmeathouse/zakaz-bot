@@ -34,6 +34,7 @@ class AI:
 @pytest.fixture
 def s(tmp_path, monkeypatch):
     monkeypatch.setattr(L, "KUTISH", 0.03)
+    monkeypatch.setattr(L, "KECHIK_SOAT", (0, 0))
     ai = AI()
     l = L.Lichka(GURUH, ADMIN, "narxlar", "m", "k", str(tmp_path), ai=ai)
     l.d["egalar"] = [EGA]
@@ -408,17 +409,72 @@ def test_filial_lokatsiyalari(s):
         s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z(manzil="Ibn Sino, Sergeli", mahsulotlar=[{"nomi": "Kotlet", "miqdor": "5 ta"}]))]
         await s.l.xabar(m(), s.c); await asyncio.sleep(.1)
         savol = N(message_id=500)
-        async def bot_ga(**k):
-            x = m(k.pop("matn", None), kim=ADMIN, chat=N(id=ADMIN), reply_text=AsyncMock(return_value=savol), **{"reply_to_message": None, **k})
+        async def bot_ga(matn=None, **k):
+            x = m(matn, kim=ADMIN, chat=N(id=ADMIN), reply_text=AsyncMock(return_value=savol), **{"reply_to_message": None, **k})
             assert await s.l.filial(x, s.bot)
             return x
-        await bot_ga(location=N(latitude=41.3, longitude=69.1))
-        x = await bot_ga(matn="original hotdog; Ibn sino", reply_to_message=savol)
+        await bot_ga(location=N(latitude=41.3, longitude=69.1)); await bot_ga(location=N(latitude=41.2, longitude=69.2))
+        s.ai.navbat = [dict(nuqtalar=[]), dict(nuqtalar=[dict(raqam=1, mijoz_id=str(MIJOZ), filial="Ibn sino"), dict(raqam=2, mijoz_id="6", filial="")])]
+        x = await bot_ga("nimadir")
+        assert "topa olmadim" in x.reply_text.call_args.args[0]
+        x = await bot_ga("birinchisi original, ibn sino, keyingisi alanga 2")
         assert "Saqladim" in x.reply_text.call_args.args[0]
         k = str(s.bot.edit_message_reply_markup.call_args.kwargs["reply_markup"])
         assert "Ibn sino: Yandex" in k and "~41.3,69.1" in k and "lt:menejer:ha" in k
-        x = await bot_ga(matn="alanga 2", reply_to_message=savol)
-        assert s.l.d["kartalar"]["6"]["lokatsiya"] == [41.3, 69.1]
-        x = await bot_ga(matn="Yoq bunday", reply_to_message=savol)
-        assert "topilmadi" in x.reply_text.call_args.args[0]
+        assert s.l.d["kartalar"]["6"]["lokatsiya"] == [41.2, 69.2]
+        assert not await s.l.filial(m("salom", kim=ADMIN, chat=N(id=ADMIN), reply_to_message=None), s.bot)
+        # Mijozning o'zi filialini aytsa ham saqlanadi, o'ylab topilgan nuqta esa yo'q
+        s.ai.navbat = [dict(holat="zakaz_emas", javob="", zakaz=z(), filiallar=[dict(nomi="Sergeli", nuqta="41.5,69.5"), dict(nomi="Xayol", nuqta="1.0,2.0")])]
+        await s.l.xabar(m(None, location=N(latitude=41.5, longitude=69.5)), s.c); await s.l.xabar(m("bu sergeli"), s.c); await asyncio.sleep(.1)
+        assert s.l.d["kartalar"][str(MIJOZ)]["filiallar"] == {"Ibn sino": [41.3, 69.1], "Sergeli": [41.5, 69.5]}
+    yur(f)
+
+
+def test_yangi_mijoz_belgisi(s):
+    async def f():
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z()), dict(holat="yangi_zakaz", javob="", zakaz=z())]
+        await s.l.xabar(m(), s.c); await asyncio.sleep(.1)
+        assert "YANGI MIJOZ" in guruh(s)[0].args[1] and "Mijoz turi: yangi" in str(s.ai.sorov[0])
+        await s.l.xabar(m("yana 20 kg"), s.c); await asyncio.sleep(.1)
+        assert "YANGI MIJOZ" not in guruh(s)[1].args[1]
+        s.l.d["kartalar"] = {"901": {"eski": True}}; s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z())]
+        await s.l.xabar(m(kim=901, chat=N(id=901, full_name="Vali", username=None)), s.c); await asyncio.sleep(.1)
+        assert "YANGI MIJOZ" not in guruh(s)[2].args[1] and "Mijoz turi: doimiy" in str(s.ai.sorov[2])
+    yur(f)
+
+
+def test_kunduzi_menejerni_kutadi(s, monkeypatch):
+    monkeypatch.setattr(L, "KECHIK_SOAT", (0, 24)); monkeypatch.setattr(L, "KECHIK", 0.2)
+    menejer = lambda matn: s.l.guruh_eslab(N(text=matn, caption=None, message_id=len(matn), from_user=N(is_bot=False)))
+    async def f():
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="Qabul", zakaz=z())]
+        await s.l.xabar(m(), s.c); await asyncio.sleep(.12)
+        assert mijoz(s) and not guruh(s)  # mijozga darrov javob, guruhga hali yo'q
+        await asyncio.sleep(.25)
+        assert len(guruh(s)) == 1  # menejer tashlamadi, bot tashladi
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z()), dict(bor=True)]
+        await s.l.xabar(m("ertaga 20 kg"), s.c); await asyncio.sleep(.1); menejer("Yangi buyurtma: Ali 20 kg donar")
+        await asyncio.sleep(.3)
+        assert len(guruh(s)) == 1 and not s.l.d["chatlar"][KALIT]["kechik"]
+        # Kutish paytida o'zgargan zakaz oxirgi holatida bir marta tushadi, AI ishlamasa ham yo'qolmaydi
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z()),
+                       dict(holat="zakaz_ozgardi", javob="", zakaz=z(mahsulotlar=[{"nomi": "Donar", "miqdor": "33 kg"}])), RuntimeError()]
+        await s.l.xabar(m("20 kg"), s.c); await asyncio.sleep(.08); await s.l.xabar(m("33 kg bo'lsin"), s.c); await asyncio.sleep(.4)
+        assert len(guruh(s)) == 2 and "33 kg" in guruh(s)[1].args[1]
+        # Kutish paytida bekor qilinsa, guruhga hech narsa tushmaydi
+        s.l.d["guruh_matn"] = []
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z()), dict(holat="zakaz_bekor", javob="", zakaz=z())]
+        await s.l.xabar(m("20 kg"), s.c); await asyncio.sleep(.08); await s.l.xabar(m("kerakmas"), s.c); await asyncio.sleep(.4)
+        assert len(guruh(s)) == 2
+    yur(f)
+
+
+def test_kutilayotgan_zakaz_qayta_yonganda_yoqolmaydi(s, monkeypatch):
+    monkeypatch.setattr(L, "KECHIK", 0.05)
+    async def f():
+        s.l.d["chatlar"][KALIT] = {"tarix": [], "zakaz": z(), "zakaz_vaqt": L.hozir().isoformat(), "ism": "Ali", "chat_id": MIJOZ, "conn": "c",
+                                   "kechik": {"boshi": "2026-01-01T12:00:00+05:00", "ozgardi": False}}
+        monkeypatch.setattr(L, "max", lambda a, b: 0.01, raising=False)
+        await s.l.davom(N(bot=s.bot)); await asyncio.sleep(.1)
+        assert len(guruh(s)) == 1
     yur(f)
