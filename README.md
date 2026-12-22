@@ -33,6 +33,7 @@ Sotuv guruhi a'zolari xodim hisoblanadi, qolganlar mijoz. Mijoz guruhida bot faq
 - Admin botga `kartalar.json` yuborsa, doimiy mijozlar ro'yxati yuklanadi.
 - `/jim`: zakazga reply. Bu mijozga bot javob yozmaydi, zakazi tushaveradi. Qayta yozilsa, bekor bo'ladi.
 - `/sinov matn`: admin botning o'ziga yozadi. Bot zakazni qanday tushunganini ko'rsatadi, guruhga hech narsa ketmaydi.
+- Bot mijozga yozgan har bir javob adminga ham ovozsiz boradi. Admin o'sha xabarga reply qilib to'g'risini yozsa, bot eslab qoladi. `/saboqlar` ro'yxat, `/orgat matn` yangi qoida, `/ochir 3` o'chirish.
 - `/elon matn`: admin uchun, masalan bayramda ishlamaydigan kunlar. Bot javobda hisobga oladi.
 
 ## Qanday ishlaydi
@@ -40,7 +41,7 @@ Sotuv guruhi a'zolari xodim hisoblanadi, qolganlar mijoz. Mijoz guruhida bot faq
 - Mijoz telefon yoki manzilni keyin yozsa, guruhdagi xabar yangilanadi. Tasdiq yoki otkaz bosilgan bo'lsa, "BUYURTMA O'ZGARDI" degan yangi xabar chiqadi.
 - Menejer lichkada o'zi yozsa, bot 30 daqiqa jim turadi (`MENEJER_PAUZA`), zakaz esa guruhga tushaveradi.
 - AI ishlamay qolsa, mijoz yozgani o'zgarishsiz guruhga boradi.
-- Lichkadagi yozishmalar zakazni tushunish uchun tanlangan AI xizmatiga (Anthropic yoki OpenAI) yuboriladi, 16 xonali karta raqamlari oldin yashiriladi. Xodimlar chatini ulash sozlamasida chiqarib qo'ying.
+- Lichkadagi yozishmalar zakazni tushunish uchun tanlangan AI xizmatiga (Anthropic yoki OpenAI) yuboriladi, 16 xonali karta raqamlari oldin yashiriladi. Sotuv guruhi a'zolari bilan yozishmalar o'qilmaydi, boshqa shaxsiy chatlarni ulash sozlamasida chiqarib qo'ying.
 
 Testlar: `pip install pytest && python -m pytest`
 

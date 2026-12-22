@@ -40,6 +40,7 @@ def s(tmp_path, monkeypatch):
     bot = AsyncMock()
     ids = iter(range(10, 99))
     bot.send_message.side_effect = lambda *a, **k: N(message_id=next(ids))
+    bot.get_chat_member.return_value = N(status="left")
     bot.get_business_connection.return_value = N(id="c", user=N(id=EGA), is_enabled=True)
     return N(l=l, ai=ai, bot=bot, c=N(bot=bot), papka=str(tmp_path))
 
@@ -341,4 +342,31 @@ def test_claude_bilan_zakaz_va_rasm(s):
         create.return_value.stop_reason = "refusal"
         await s.l.xabar(m("5 kg"), s.c); await asyncio.sleep(.1)
         assert "o'qiy olmadi" in guruh(s)[1].args[1]
+    yur(f)
+
+
+def test_imzo_kuzatuv_va_orgatish(s):
+    async def f():
+        s.ai.navbat = [dict(holat="zakaz_emas", javob="Narxi 80 ming", zakaz=z()), dict(holat="zakaz_emas", javob="Салом, қанча керак?", zakaz=z())]
+        await s.l.xabar(m("narxi qancha"), s.c); await asyncio.sleep(.1)
+        assert mijoz(s)[0].args[1].startswith("Narxi 80 ming") and "sun'iy intellekt" in mijoz(s)[0].args[1]
+        k = [a for a in s.bot.send_message.call_args_list if a.args[0] == ADMIN]
+        assert "narxi qancha" in k[0].args[1] and "Narxi 80 ming" in k[0].args[1]
+        mid = int(next(iter(s.l.d["kuzatuv"])))
+        r = m("Narxni menejer aytadi", kim=ADMIN, chat=N(id=ADMIN), reply_to_message=N(message_id=mid), reply_text=AsyncMock())
+        assert await s.l.organ(r)
+        await s.l.xabar(m("салом"), s.c); await asyncio.sleep(.1)
+        assert "Narxni menejer aytadi" in s.ai.sorov[1]["messages"][0]["content"]
+        assert "сунъий" in mijoz(s)[1].args[1]
+        o = m("/ochir 1", chat=N(id=ADMIN), reply_text=AsyncMock())
+        await s.l.saboqlar(N(effective_message=o), s.c)
+        assert s.l.d["saboqlar"] == []
+    yur(f)
+
+
+def test_xodim_lichkasi_oqilmaydi(s):
+    async def f():
+        s.bot.get_chat_member.return_value = N(status="member")
+        await s.l.xabar(m(), s.c); await asyncio.sleep(.1)
+        assert not s.l.d["chatlar"] and not s.ai.sorov
     yur(f)
