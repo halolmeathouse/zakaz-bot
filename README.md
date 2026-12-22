@@ -31,6 +31,7 @@ Sotuv guruhi a'zolari xodim hisoblanadi, qolganlar mijoz. Mijoz guruhida bot faq
 - `/xotam`: admin Xotam akaning guruhdagi xabariga reply qiladi, shundan keyin uning tugmasini faqat u bosadi (yoki serverda `XOTAM_ID`).
 - `/menejer`: admin menejerning xabariga reply qiladi. Serverda `MENEJER_ID=1,2` bilan ham beriladi. Hech kim qo'shilmasa, menejer tugmasini guruhdagi istalgan odam bosa oladi.
 - `/yonalt Mijoz nomi`: kerakli mavzuning ichida yoziladi. Shu mijoz zakazlari o'sha mavzuga tushadi.
+- Admin botga lokatsiya tashlasa, bot kimniki ekanini so'raydi: reply qilib `Mijoz nomi; filial nomi` yoziladi. Zakazda filial nomi bo'lsa, har filialga alohida xarita tugmasi chiqadi.
 - Admin botga `kartalar.json` yuborsa, doimiy mijozlar ro'yxati yuklanadi.
 - `/jim`: zakazga reply. Bu mijozga bot javob yozmaydi, zakazi tushaveradi. Qayta yozilsa, bekor bo'ladi.
 - `/sinov matn`: admin botning o'ziga yozadi. Bot zakazni qanday tushunganini ko'rsatadi, guruhga hech narsa ketmaydi.

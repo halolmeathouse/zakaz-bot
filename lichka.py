@@ -96,7 +96,7 @@ Aytilmagan maydon bo'sh qator bo'lsin.
 javob: mijozga 1-3 gapli xushmuomala javob, mijoz yozgan til va yozuvda (o'zbek lotin/kirill yoki rus).
 - Zakaz bo'lsa: mahsulot va miqdorni takrorlab, zakaz sotuv bo'limiga yuborilganini va tasdiqlangach xabar berilishini ayting.
 - Faqat zarurini va bitta xabarda so'rang: mahsulot yoki miqdor tushunarsiz bo'lsa, yoki "Mijoz kartasi"da yo'q
-  va aytilmagan do'kon nomi, telefon, manzil. Kartada "lokatsiya" bo'lmasa va suhbatda lokatsiya yuborilmagan bo'lsa,
+  va aytilmagan do'kon nomi, telefon, manzil. Kartada "lokatsiya" ham, "filiallar" ham bo'lmasa va suhbatda lokatsiya yuborilmagan bo'lsa,
   zakazda bir marta Telegram orqali lokatsiya yuborishini ham so'rang (kuryer adashmasligi uchun). Avval so'ralgan narsani qayta so'ramang.
 - Zakaz tasdiqlandi, yetkaziladi yoki mahsulot bor deb va'da bermang, chegirma bermang.
 - Narx mijozga qarab farq qiladi. "Mijoz kartasi"da nomi bor mijozga narx aytmang: narxni menejer aytishini yozing.
@@ -150,10 +150,19 @@ def linkdagi_nuqta(matn):
             return [b, a] if teskari else [a, b]
 
 
+def sodda(x):
+    return re.sub(r"[^a-zа-яёўқғҳ0-9]+", "", x.lower())
+
+
 def xarita_tugmalari(joy):
-    """joy: {"nuqta": [kenglik, uzunlik]} bo'lsa navigator ochiladi, {"qidir": "manzil"} bo'lsa xaritadan qidiradi."""
+    """joy: {"filiallar": [[nomi, [kenglik, uzunlik]]]} bo'lsa har biriga alohida qator,
+    joy: {"nuqta": [kenglik, uzunlik]} bo'lsa navigator ochiladi, {"qidir": "manzil"} bo'lsa xaritadan qidiradi."""
     if not joy:
         return []
+    if joy.get("filiallar"):
+        return [[InlineKeyboardButton(f"📍 {nom[:20]}: Yandex", url=f"https://yandex.ru/navi/?rtext=~{a},{b}&rtt=auto"),
+                 InlineKeyboardButton(f"📍 {nom[:20]}: Google", url=f"https://www.google.com/maps/dir/?api=1&destination={a},{b}")]
+                for nom, (a, b) in joy["filiallar"][:20]]
     if joy.get("nuqta"):
         n = "{},{}".format(*joy["nuqta"])
         return [[InlineKeyboardButton("📍 Yandex Navigator", url=f"https://yandex.ru/navi/?rtext=~{n}&rtt=auto"),
@@ -231,7 +240,8 @@ class Lichka:
             await self.ulandi(u.business_connection, c.bot)
         elif u.business_message or u.edited_business_message:
             await self.xabar(u.business_message or u.edited_business_message, c, bool(u.edited_business_message))
-        elif u.message and u.message.chat.id == self.admin_id and await self.organ(u.message):
+        elif u.message and u.message.chat.id == self.admin_id and (
+                await self.filial(u.message, c.bot) or await self.organ(u.message)):
             pass
         elif u.my_chat_member:
             await self.guruhga_qoshildi(u.my_chat_member, c.bot)
@@ -510,6 +520,45 @@ class Lichka:
             del self.d["kuzatuv"][x]
         self.saqla()
 
+    async def filial(self, m, bot):
+        """Admin botga lokatsiya tashlasa, bot kimniki ekanini so'raydi. Javob: Mijoz nomi; filial nomi."""
+        if m.location:
+            x = await m.reply_text("📍 Bu qaysi mijozning lokatsiyasi? Shu xabarga reply qilib yozing:\nMijoz nomi; filial nomi\n\n"
+                                   "Masalan: Original hot dog; Sergeli\nFiliali bitta bo'lsa, faqat nomini yozing.")
+            self.d.setdefault("nuqtalar", {})[str(x.message_id)] = [m.location.latitude, m.location.longitude]
+            for k in list(self.d["nuqtalar"])[:-100]:
+                del self.d["nuqtalar"][k]
+            self.saqla()
+            return True
+        nuqta = m.reply_to_message and self.d.get("nuqtalar", {}).get(str(m.reply_to_message.message_id))
+        if not nuqta or not m.text or m.text.startswith("/"):
+            return False
+        nom, _, fil = (x.strip() for x in m.text.partition(";"))
+        kartalar = {k: v for k, v in self.d.get("kartalar", {}).items() if v.get("nomi")}
+        for kalit, ch in self.d["chatlar"].items():
+            if not ch.get("guruh"):
+                kartalar[kalit.split(":")[1]] = {"nomi": (ch.get("karta") or {}).get("nomi") or ch.get("ism", "")}
+        aniq = [k for k, v in kartalar.items() if sodda(v["nomi"]) == sodda(nom)]
+        topildi = aniq or [k for k, v in kartalar.items() if sodda(nom) and sodda(nom) in sodda(v["nomi"])]
+        if len(topildi) != 1:
+            await m.reply_text("Bir nechta mijoz topildi, nomini to'liq yozing:\n" + "\n".join(kartalar[k]["nomi"] for k in topildi[:10])
+                               if topildi else "Bunday mijoz topilmadi. Nomini zakazdagidek yozib, lokatsiya xabariga yana reply qiling")
+            return True
+        uid = topildi[0]
+        joylar = [self.d.setdefault("kartalar", {}).setdefault(uid, {"nomi": kartalar[uid]["nomi"]})]
+        chatlar = [ch for kalit, ch in self.d["chatlar"].items() if kalit.split(":")[1] == uid]
+        joylar += [ch.setdefault("karta", {}) for ch in chatlar]
+        for k in joylar:
+            if fil:
+                k.setdefault("filiallar", {})[fil] = nuqta
+            else:
+                k["lokatsiya"] = nuqta
+        self.saqla()
+        for ch in chatlar:
+            await self.joy_yangila(ch, bot)
+        await m.reply_text(f"✅ Saqladim: {kartalar[uid]['nomi']}{', ' + fil if fil else ''}")
+        return True
+
     async def organ(self, m):
         x = m.reply_to_message and self.d["kuzatuv"].get(str(m.reply_to_message.message_id))
         if not x or (m.text or "").startswith("/"):
@@ -586,6 +635,13 @@ class Lichka:
         z, k = ch["zakaz"], ch.get("karta") or {}
         yangi = ch.get("lokatsiya") and ch.get("lokatsiya_vaqt") and \
             hozir() - datetime.fromisoformat(ch["lokatsiya_vaqt"]) < ZAKAZ_ESKIRISHI
+        if k.get("filiallar"):
+            matn = sodda(" ".join([z["manzil"], z["izoh"], *(x["nomi"] for x in z["mahsulotlar"])]))
+            topildi = [[n, p] for n, p in k["filiallar"].items() if sodda(n) in matn]
+            if topildi:
+                if yangi and ch["lokatsiya"] not in [p for _, p in topildi]:
+                    topildi.append(["Mijoz nuqtasi", ch["lokatsiya"]])
+                return {"filiallar": topildi}
         if yangi:
             return {"nuqta": ch["lokatsiya"]}
         a, b = z["manzil"].lower().strip(), k.get("manzil", "").lower().strip()
@@ -772,7 +828,9 @@ class Lichka:
             f = await m.document.get_file()
             yangi = json.loads(bytes(await f.download_as_bytearray()).decode("utf-8"))
             yangi = {str(int(k)): {a: str(v[a]) for a in ("nomi", "manzil", "telefon", "izoh") if v.get(a)}
-                     | ({"lokatsiya": [float(x) for x in v["lokatsiya"]]} if v.get("lokatsiya") else {}) for k, v in yangi.items()}
+                     | ({"lokatsiya": [float(x) for x in v["lokatsiya"]]} if v.get("lokatsiya") else {})
+                     | ({"filiallar": {str(n): [float(x) for x in p] for n, p in v["filiallar"].items()}} if v.get("filiallar") else {})
+                     for k, v in yangi.items()}
         except Exception:
             log.exception("kartalar.json o'qilmadi")
             return await m.reply_text("⚠️ Fayl o'qilmadi, kartalar.json ekanini tekshiring")
@@ -782,6 +840,7 @@ class Lichka:
             k = yangi.get(kalit.split(":")[1])
             if k:
                 ch.setdefault("karta", {}).update(k)
+                await self.joy_yangila(ch, c.bot)
         self.saqla()
         await m.reply_text(f"✅ {len(yangi)} ta doimiy mijoz yuklandi")
 

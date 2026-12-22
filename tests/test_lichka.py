@@ -400,3 +400,25 @@ def test_linkdagi_nuqta(link):
 def test_menejer_id_serverdan(tmp_path, monkeypatch):
     monkeypatch.setenv("MENEJER_ID", "5,6")
     assert L.Lichka(GURUH, ADMIN, "", "m", "k", str(tmp_path), ai=AI()).d["menejerlar"] == [5, 6]
+
+
+def test_filial_lokatsiyalari(s):
+    async def f():
+        s.l.d["kartalar"] = {str(MIJOZ): {"nomi": "Original hot dog"}, "5": {"nomi": "Alanga"}, "6": {"nomi": "Alanga 2-filial"}}
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z(manzil="Ibn Sino, Sergeli", mahsulotlar=[{"nomi": "Kotlet", "miqdor": "5 ta"}]))]
+        await s.l.xabar(m(), s.c); await asyncio.sleep(.1)
+        savol = N(message_id=500)
+        async def bot_ga(**k):
+            x = m(k.pop("matn", None), kim=ADMIN, chat=N(id=ADMIN), reply_text=AsyncMock(return_value=savol), **{"reply_to_message": None, **k})
+            assert await s.l.filial(x, s.bot)
+            return x
+        await bot_ga(location=N(latitude=41.3, longitude=69.1))
+        x = await bot_ga(matn="original hotdog; Ibn sino", reply_to_message=savol)
+        assert "Saqladim" in x.reply_text.call_args.args[0]
+        k = str(s.bot.edit_message_reply_markup.call_args.kwargs["reply_markup"])
+        assert "Ibn sino: Yandex" in k and "~41.3,69.1" in k and "lt:menejer:ha" in k
+        x = await bot_ga(matn="alanga 2", reply_to_message=savol)
+        assert s.l.d["kartalar"]["6"]["lokatsiya"] == [41.3, 69.1]
+        x = await bot_ga(matn="Yoq bunday", reply_to_message=savol)
+        assert "topilmadi" in x.reply_text.call_args.args[0]
+    yur(f)
