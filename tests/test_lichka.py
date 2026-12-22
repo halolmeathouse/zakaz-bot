@@ -478,3 +478,15 @@ def test_kutilayotgan_zakaz_qayta_yonganda_yoqolmaydi(s, monkeypatch):
         await s.l.davom(N(bot=s.bot)); await asyncio.sleep(.1)
         assert len(guruh(s)) == 1
     yur(f)
+
+
+def test_kutish_ichida_ikki_zakaz_ham_tushadi(s, monkeypatch):
+    monkeypatch.setattr(L, "KECHIK_SOAT", (0, 24)); monkeypatch.setattr(L, "KECHIK", 0.2)
+    async def f():
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z()),
+                       dict(holat="yangi_zakaz", javob="", zakaz=z(mahsulotlar=[{"nomi": "Lahm", "miqdor": "7 kg"}]))]
+        await s.l.xabar(m(), s.c); await asyncio.sleep(.1); await s.l.xabar(m("alohida: lahm 7 kg"), s.c); await asyncio.sleep(.13)
+        assert len(guruh(s)) == 1 and "20 kg" in guruh(s)[0].args[1]
+        await asyncio.sleep(.25)
+        assert len(guruh(s)) == 2 and "7 kg" in guruh(s)[1].args[1]
+    yur(f)

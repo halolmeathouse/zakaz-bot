@@ -517,23 +517,26 @@ class Lichka:
     def kechiktir(self, kalit, ch, bot, ozgardi=False):
         ch["kechik"] = {"boshi": hozir().isoformat(), "ozgardi": ozgardi}
         self.saqla()
-        self.kechikkan[kalit] = asyncio.create_task(self._kechik(kalit, bot, KECHIK))
+        self.kechikkan[kalit] = asyncio.create_task(self._kechik(kalit, bot, KECHIK, ch["kechik"]["boshi"]))
 
-    async def _kechik(self, kalit, bot, kutish):
+    async def kechikkanni_tashla(self, kalit, ch, bot):
+        if not await self.tashlanganmi(ch):
+            await self.guruhga(kalit, ch, bot, ozgardi=ch["kechik"]["ozgardi"])
+        ch["kechik"] = None
+        self.saqla()
+
+    async def _kechik(self, kalit, bot, kutish, boshi):
         await asyncio.sleep(kutish)
         async with self.qulf.setdefault(kalit, asyncio.Lock()):
             ch = self.d["chatlar"][kalit]
             k = ch.get("kechik")
-            if not k or not ch["zakaz"]:
+            if not k or not ch["zakaz"] or k["boshi"] != boshi:
                 return
             try:
-                if not await self.tashlanganmi(ch):
-                    await self.guruhga(kalit, ch, bot, ozgardi=k["ozgardi"])
-                ch["kechik"] = None
-                self.saqla()
+                await self.kechikkanni_tashla(kalit, ch, bot)
             except Exception:
                 log.exception("Kechiktirilgan zakaz guruhga ketmadi, bir daqiqadan keyin qayta uriniladi")
-                self.kechikkan[kalit] = asyncio.create_task(self._kechik(kalit, bot, 60))
+                self.kechikkan[kalit] = asyncio.create_task(self._kechik(kalit, bot, 60, boshi))
 
     async def ishla(self, kalit, bot):
         ch = self.d["chatlar"][kalit]
@@ -559,11 +562,12 @@ class Lichka:
         if holat in ("zakaz_ozgardi", "zakaz_bekor") and not joriy:
             holat = "yangi_zakaz" if holat == "zakaz_ozgardi" else "zakaz_emas"
         if holat == "yangi_zakaz" and n["zakaz"]["mahsulotlar"]:
+            if ch.get("kechik") and ch["zakaz"]:
+                await self.kechikkanni_tashla(kalit, ch, bot)  # ikkinchi zakaz birinchisini bosib ketmasin
             ch.update(zakaz=n["zakaz"], zakaz_vaqt=hozir().isoformat(), guruh_msg=None,
                       asl=self.oxirgi_matn(ch), zakaz_soni=ch.get("zakaz_soni", 0) + 1)
             if KECHIK_SOAT[0] <= hozir().hour < KECHIK_SOAT[1]:
-                if not ch.get("kechik"):
-                    self.kechiktir(kalit, ch, bot)
+                self.kechiktir(kalit, ch, bot)
             else:
                 await self.guruhga(kalit, ch, bot)
         elif holat == "zakaz_ozgardi" and n["zakaz"]["mahsulotlar"] and n["zakaz"] != joriy:
@@ -1010,7 +1014,7 @@ class Lichka:
                 self.rejala(kalit, app.bot)
             if ch.get("kechik"):
                 qoldi = KECHIK - (hozir() - datetime.fromisoformat(ch["kechik"]["boshi"])).total_seconds()
-                self.kechikkan[kalit] = asyncio.create_task(self._kechik(kalit, app.bot, max(qoldi, 5)))
+                self.kechikkan[kalit] = asyncio.create_task(self._kechik(kalit, app.bot, max(qoldi, 5), ch["kechik"]["boshi"]))
 
     def ula(self, app):
         app.add_handler(TypeHandler(Update, self.update), group=-1)
