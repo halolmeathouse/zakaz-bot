@@ -3,6 +3,7 @@
 #   bash ornatish.sh            o'rnatish / yangilash
 #   bash ornatish.sh kalit      kalitlarni qaytadan kiritish
 set -euo pipefail
+umask 022  # bot kodni boshqa foydalanuvchi nomidan o'qiydi
 JOY=/opt/zakaz-bot
 TARMOQ=${TARMOQ:-lichka-zakaz}
 export DEBIAN_FRONTEND=noninteractive
