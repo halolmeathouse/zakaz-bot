@@ -445,27 +445,31 @@ def test_yangi_mijoz_belgisi(s):
 
 def test_kunduzi_menejerni_kutadi(s, monkeypatch):
     monkeypatch.setattr(L, "KECHIK_SOAT", (0, 24)); monkeypatch.setattr(L, "KECHIK", 0.2)
-    menejer = lambda matn: s.l.guruh_eslab(N(text=matn, caption=None, message_id=len(matn), from_user=N(is_bot=False)))
+    menejer = lambda matn: s.l.guruh_eslab(N(text=matn, caption=None, message_id=len(matn), from_user=N(is_bot=False), is_topic_message=False))
     async def f():
         s.ai.navbat = [dict(holat="yangi_zakaz", javob="Qabul", zakaz=z())]
         await s.l.xabar(m(), s.c); await asyncio.sleep(.12)
         assert mijoz(s) and not guruh(s)  # mijozga darrov javob, guruhga hali yo'q
         await asyncio.sleep(.25)
         assert len(guruh(s)) == 1  # menejer tashlamadi, bot tashladi
-        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z()), dict(bor=True)]
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z()), dict(raqam=1)]
         await s.l.xabar(m("ertaga 20 kg"), s.c); await asyncio.sleep(.1); menejer("Yangi buyurtma: Ali 20 kg donar")
         await asyncio.sleep(.3)
-        assert len(guruh(s)) == 1 and not s.l.d["chatlar"][KALIT]["kechik"]
+        assert len(guruh(s)) == 2 and "tasdiqlash" in guruh(s)[1].args[1] and not s.l.d["chatlar"][KALIT]["kechik"]
+        assert guruh(s)[1].kwargs["reply_to_message_id"] == len("Yangi buyurtma: Ali 20 kg donar")
+        n = len(mijoz(s)); msg = s.l.d["chatlar"][KALIT]["guruh_msg"]; s.l.d["xotam"] = 8
+        await bos(s, msg, "menejer:ha"); await bos(s, msg, "xotam:ha", 8, "Xotam")
+        assert "tasdiqlandi" in mijoz(s)[n].args[1]
         # Kutish paytida o'zgargan zakaz oxirgi holatida bir marta tushadi, AI ishlamasa ham yo'qolmaydi
         s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z()),
                        dict(holat="zakaz_ozgardi", javob="", zakaz=z(mahsulotlar=[{"nomi": "Donar", "miqdor": "33 kg"}])), RuntimeError()]
         await s.l.xabar(m("20 kg"), s.c); await asyncio.sleep(.08); await s.l.xabar(m("33 kg bo'lsin"), s.c); await asyncio.sleep(.4)
-        assert len(guruh(s)) == 2 and "33 kg" in guruh(s)[1].args[1]
+        assert len(guruh(s)) == 3 and "33 kg" in guruh(s)[2].args[1]
         # Kutish paytida bekor qilinsa, guruhga hech narsa tushmaydi
         s.l.d["guruh_matn"] = []
         s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z()), dict(holat="zakaz_bekor", javob="", zakaz=z())]
         await s.l.xabar(m("20 kg"), s.c); await asyncio.sleep(.08); await s.l.xabar(m("kerakmas"), s.c); await asyncio.sleep(.4)
-        assert len(guruh(s)) == 2
+        assert len(guruh(s)) == 3
     yur(f)
 
 
@@ -489,4 +493,25 @@ def test_kutish_ichida_ikki_zakaz_ham_tushadi(s, monkeypatch):
         assert len(guruh(s)) == 1 and "20 kg" in guruh(s)[0].args[1]
         await asyncio.sleep(.25)
         assert len(guruh(s)) == 2 and "7 kg" in guruh(s)[1].args[1]
+    yur(f)
+
+
+def test_menejer_zakaziga_tugma_va_qayta(s):
+    async def f():
+        s.l.d["kartalar"] = {"5": {"nomi": "Moskva shaurma", "lokatsiya": [41.2, 69.3]}}
+        x = N(text="Yangi buyurtma:\nMijoz: Moskva shaurma\nTel: 1", caption=None, message_id=77, from_user=N(is_bot=False), chat=N(id=GURUH, type="supergroup"),
+              is_topic_message=True, message_thread_id=9)
+        u = N(business_connection=None, business_message=None, edited_business_message=None, message=x, my_chat_member=None, edited_message=None, deleted_business_messages=None)
+        await s.l.update(u, s.c)
+        k = guruh(s)[0].kwargs
+        assert k["reply_to_message_id"] == 77 and k["message_thread_id"] == 9 and "~41.2,69.3" in str(k["reply_markup"]) and "lt:xotam:ha" in str(k["reply_markup"])
+        x.text = "Bugun yig'ilish bor, hamma kelsin"; await s.l.update(u, s.c)
+        assert len(guruh(s)) == 1
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z())]
+        await s.l.xabar(m(), s.c); await asyncio.sleep(.1)
+        eski = s.l.d["chatlar"][KALIT]["guruh_msg"]; await bos(s, eski, "menejer:ha")
+        await s.l.qayta(N(effective_message=N(chat=N(id=GURUH), reply_to_message=N(message_id=eski), message_id=99, text="/qayta")), s.c)
+        yangi = s.l.d["chatlar"][KALIT]["guruh_msg"]
+        assert yangi != eski and "Bunyod" in str(guruh(s)[-1].kwargs["reply_markup"]) and s.bot.delete_message.call_args_list[0].args == (GURUH, eski)
+        assert str(eski) not in s.l.d["tasdiq"] and s.l.d["tasdiq"][str(yangi)]["menejer"]["ha"]
     yur(f)
