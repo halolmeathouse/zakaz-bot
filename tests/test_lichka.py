@@ -642,3 +642,54 @@ def test_menejer_tahrirlaydi(s, monkeypatch):
         await tugma(999, 5)  # eskirgan zakaz
         assert len(guruh(s)) == 2
     yur(f)
+
+
+def buyruq(matn):
+    return N(effective_message=N(text=matn, chat=N(id=ADMIN), from_user=N(id=ADMIN), reply_text=AsyncMock()))
+
+
+def test_pauzada_zakaz_adminga_keladi(s, monkeypatch):
+    monkeypatch.setattr(L, "YANGI_ROLLAR", ["menejer"])
+
+    async def f():
+        s.l.d["menejerlar"] = [5]
+        await s.l.guruh_pauza(buyruq("/guruh"), s.c)
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z())]
+        await s.l.xabar(m("20 kg donar"), s.c); await asyncio.sleep(.1)
+        assert not guruh(s)
+        i = s.l.d["chatlar"][KALIT]["guruh_msg"]
+        assert s.bot.send_message.call_args_list[0].args[0] == ADMIN
+        q = AsyncMock(); q.data = "lq"; q.message = N(chat=N(id=ADMIN), message_id=i, message_thread_id=None); q.from_user = N(id=ADMIN, first_name="Lochin")
+        await s.l.tahrir_sora(N(callback_query=q), s.c)
+        savol = int(next(iter(s.l.d["tahrir"])))
+        x = N(chat=N(id=ADMIN, type="private"), from_user=N(id=ADMIN, first_name="Lochin", is_bot=False), sender_chat=None, text="30 kg", caption=None,
+              message_id=60, reply_to_message=N(message_id=savol), reply_text=AsyncMock(), location=None)
+        s.ai.navbat = [dict(tushunarli=True, zakaz=z(mahsulotlar=[{"nomi": "Donar", "miqdor": "30 kg", "narx": 0, "soni": 0}]), narxlar=[])]
+        with pytest.raises(L.ApplicationHandlerStop):
+            await s.l.update(N(business_connection=None, business_message=None, edited_business_message=None, my_chat_member=None, message=x,
+                               edited_message=None, deleted_business_messages=None), s.c)
+        await asyncio.sleep(.05)
+        assert s.bot.edit_message_text.call_args.kwargs["chat_id"] == ADMIN and "30 kg" in s.bot.edit_message_text.call_args.args[0]
+        q.data = "lt:menejer:ha"; await s.l.tasdiq(N(callback_query=q), s.c)
+        assert "tasdiqlandi" in mijoz(s)[-1].args[1]
+        await s.l.guruh_pauza(buyruq("/guruh"), s.c)
+        s.ai.navbat = [dict(holat="zakaz_ozgardi", javob="", zakaz=z())]
+        await s.l.xabar(m("20 kg bo'lsin"), s.c); await asyncio.sleep(.1)
+        assert len(guruh(s)) == 1 and guruh(s)[0].kwargs["reply_to_message_id"] is None
+    yur(f)
+
+
+def test_mijoz_narxi_va_narxsiz(s):
+    async def f():
+        await s.l.narx(buyruq("/narxsiz Max Way"), s.c)
+        u = buyruq("/narx Ali; Donar 50/50; 93 000"); await s.l.narx(u, s.c)
+        assert "Yoki" not in u.effective_message.reply_text.call_args.args[0] and not s.l.d["narx_royxati"]  # nomi juda qisqa
+        await s.l.narx(buyruq("/narx Darxan Burger; Donar 50/50; 93 000"), s.c)
+        ch = zakaz({"karta": {"nomi": "MaxWay Chilonzor"}}); s.l.narx_tayyorla(ch)
+        assert "Jami" not in L.zakaz_matni(ch)
+        ch = zakaz({"karta": {"nomi": "Darxan burger"}}, mahsulotlar=[{"nomi": "Donar 50/50 go'sht", "miqdor": "10 kg", "narx": 93000, "soni": 10}])
+        s.l.narx_tayyorla(ch)
+        assert ch["karta"]["narxlar"] == {"Donar 50/50": 93000} and "Jami: 930 000 so'm" in L.zakaz_matni(ch)
+        await s.l.narx(buyruq("/narxsiz maxway"), s.c)
+        assert not s.l.d["narxsiz"]
+    yur(f)
