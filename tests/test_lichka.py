@@ -585,7 +585,7 @@ def zakaz(ch=None, **k):
 
 def test_guruh_matni():
     assert L.zakaz_matni(zakaz()) == ("🤖 Test Kafe\nKotlet 120gr - 100 ta\n🛒 Berildi: 23.12 03:55\n🚚 Yetkazish: 24.12 09:00\n"
-                                      "💰 Jami: ~1 020 000 so'm (ro'yxat narxida)\n📍 Keles\n📞 901112233")
+                                      "💰 Jami: ~1 020 000 so'm\n📍 Keles\n📞 901112233")
     assert "💬 Mijoz: ertaga 100 ta" in L.zakaz_matni(zakaz(shubha=True))
     assert "Yetkazish: aytilmagan" in L.zakaz_matni(zakaz(yetkazish=""))
     noaniq = [{"nomi": "Kotlet 120gr", "miqdor": "100 ta", "narx": 10200, "soni": 100}, {"nomi": "Donar", "miqdor": "2 ta", "narx": 0, "soni": 0}]

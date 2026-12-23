@@ -134,7 +134,8 @@ Aytilmagan maydon bo'sh qator bo'lsin.
   narx: 1 kg yoki 1 dona narxi so'mda. Avval kartadagi "narxlar", u yerda bo'lmasa narxlar ro'yxati. Aniq mos mahsulot topilmasa 0.
   soni: narx birligidagi umumiy miqdor ("8 ta, 30 kg dan" = 240). Kg narxli mahsulot faqat donada aytilsa yoki noaniq bo'lsa 0.
   jami: mijoz yoki menejer umumiy summani o'zi aytgan bo'lsagina, bo'lmasa 0. Mahsulot o'zgarsa yana 0.
-  shubha: biror narsani taxmin qilgan yoki kartadan to'ldirgan bo'lsangiz, yoki mijoz gapini boshqacha tushunish mumkin bo'lsa true.
+  shubha: odatda false. Faqat mahsulot, miqdor yoki kunni taxmin qilgan yoki karta izohidan to'ldirgan bo'lsangiz true.
+  Imlo xatosi, qisqa yozilgani, "ertaga"ni sanaga aylantirish, narx yoki manzil noma'lumligi shubha emas.
 - "Menejer tuzatishlari" berilgan bo'lsa, "Joriy zakaz"da ular hisobga olingan: mijoz o'zi qayta o'zgartirmasa, ularni qaytarib yubormang.
 
 filiallar: suhbatda mijoz yuborgan "Lokatsiya: ...?q=" nuqtasi aynan qaysi filialiniki ekani aytilgan bo'lsa ("bu Ibn Sino"), filial nomi va
@@ -187,7 +188,7 @@ def jami_matni(z, karta):
         return "menejer yozadi"
     kelishilgan = {sodda(n) for n in karta.get("narxlar", {})}
     jami = f"{round(sum(x['narx'] * x['soni'] for x in m)):,} so'm".replace(",", " ")
-    return jami if all(sodda(x["nomi"]) in kelishilgan for x in m) else f"~{jami} (ro'yxat narxida)"
+    return jami if all(sodda(x["nomi"]) in kelishilgan for x in m) else f"~{jami}"
 
 
 def zakaz_matni(ch, sarlavha=""):
