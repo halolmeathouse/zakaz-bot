@@ -385,7 +385,7 @@ def test_xarita_tugmalari(s):
         # Lokatsiya keyin kelsa, tugma navigatorga aylanadi
         await s.l.xabar(m(None, location=N(latitude=41.1, longitude=69.2)), s.c); await asyncio.sleep(.1)
         k = str(s.bot.edit_message_reply_markup.call_args.kwargs["reply_markup"])
-        assert "navi/?rtext=41.411187,69.190341~41.1,69.2" in k and "start-lat=41.411187&start-lon=69.190341&end-lat=41.1&end-lon=69.2&tariffClass=express" in k and "google" not in k and "lt:xotam:ha" in k
+        assert "navi.html#41.411187,69.190341~41.1,69.2" in k and "start-lat=41.411187&start-lon=69.190341&end-lat=41.1&end-lon=69.2&tariffClass=express" in k and "google" not in k and "lt:xotam:ha" in k
         # Keyingi zakazda boshqa manzil aytilsa, eski nuqta ishlatilmaydi
         ch = s.l.d["chatlar"][KALIT]; ch["lokatsiya_vaqt"] = "2020-01-01T00:00:00+05:00"; ch["zakaz"] = None
         await s.l.xabar(m("Sergeliga 20 kg"), s.c); await asyncio.sleep(.1)

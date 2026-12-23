@@ -25,6 +25,8 @@ TARIX = 30
 KECHIK_SOAT = tuple(int(x) for x in os.environ.get("KECHIK_SOAT", "11-17").split("-"))
 KECHIK = float(os.environ.get("KECHIK_DAQIQA", "5")) * 60
 FABRIKA = [float(x) for x in os.environ.get("FABRIKA", "41.411187,69.190341").split(",")]  # yo'l shu yerdan boshlanadi
+# Tugma yandexnavi:// ni ocholmaydi, shu sahifa Navigator ilovasiga o'tkazadi (gh-pages branchidagi navi.html).
+NAVI_SAHIFA = "https://halolmeathouse.github.io/zakaz-bot/navi.html"
 KARTA_RAQAMI = re.compile(r"\b(?:\d[ -]?){15}\d\b")  # to'lov kartalari AI'ga ketmasin
 
 ZAKAZ_SXEMA = {
@@ -194,7 +196,7 @@ def sodda(x):
 def yol_tugmalari(nuqta, nom=""):
     """Fabrikadan mijozgacha tayyor yo'l: Yandex Navigator, Yandex Go'dagi Dostavka tarifi."""
     (a, b), (x, y) = FABRIKA, nuqta
-    return [InlineKeyboardButton(f"🧭 {nom or 'Yandex Navigator'}", url=f"https://yandex.ru/navi/?rtext={a},{b}~{x},{y}&rtt=auto"),
+    return [InlineKeyboardButton(f"🧭 {nom or 'Yandex Navigator'}", url=f"{NAVI_SAHIFA}#{a},{b}~{x},{y}"),
             InlineKeyboardButton("🚚 Dostavka" if nom else "🚚 Yandex Dostavka chaqirish", url=dostavka(nuqta))]
 
 
