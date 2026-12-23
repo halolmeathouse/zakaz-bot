@@ -24,6 +24,7 @@ TARIX = 30
 # Shu soatlarda zakazni avval menejer guruhga tashlashi kutiladi, tashlamasa bot tashlaydi.
 KECHIK_SOAT = tuple(int(x) for x in os.environ.get("KECHIK_SOAT", "11-17").split("-"))
 KECHIK = float(os.environ.get("KECHIK_DAQIQA", "5")) * 60
+FABRIKA = [float(x) for x in os.environ.get("FABRIKA", "41.411187,69.190341").split(",")]  # yo'l shu yerdan boshlanadi
 KARTA_RAQAMI = re.compile(r"\b(?:\d[ -]?){15}\d\b")  # to'lov kartalari AI'ga ketmasin
 
 ZAKAZ_SXEMA = {
@@ -190,22 +191,34 @@ def sodda(x):
     return re.sub(r"[^a-zа-яёўқғҳ0-9]+", "", x.lower())
 
 
+def yol_tugmalari(nuqta, nom=""):
+    """Fabrikadan mijozgacha tayyor yo'l: Yandex Navigator, Yandex Go'dagi Dostavka tarifi va Google Maps."""
+    (a, b), (x, y) = FABRIKA, nuqta
+    return [InlineKeyboardButton(f"🧭 {nom or 'Navigator'}", url=f"https://yandex.ru/navi/?rtext={a},{b}~{x},{y}&rtt=auto"),
+            InlineKeyboardButton(f"🚚 {nom or 'Dostavka'}", url=dostavka(nuqta)),
+            InlineKeyboardButton("🗺 Google", url=f"https://www.google.com/maps/dir/?api=1&origin={a},{b}&destination={x},{y}")]
+
+
+def dostavka(nuqta=None):
+    # Format: yandex.ru/support/taxi-distr/ru/api/deeplinks, "express" u yerda "Доставка" tarifi.
+    return ("https://3.redirect.appmetrica.yandex.com/route?start-lat={}&start-lon={}".format(*FABRIKA)
+            + ("&end-lat={}&end-lon={}".format(*nuqta) if nuqta else "")
+            + "&tariffClass=express&ref=meathouse&appmetrica_tracking_id=1178268795219780156&lang=uz")
+
+
 def xarita_tugmalari(joy):
     """joy: {"filiallar": [[nomi, [kenglik, uzunlik]]]} bo'lsa har biriga alohida qator,
-    joy: {"nuqta": [kenglik, uzunlik]} bo'lsa navigator ochiladi, {"qidir": "manzil"} bo'lsa xaritadan qidiradi."""
+    joy: {"nuqta": [kenglik, uzunlik]} bo'lsa yo'l ochiladi, {"qidir": "manzil"} bo'lsa xaritadan qidiradi."""
     if not joy:
         return []
     if joy.get("filiallar"):
-        return [[InlineKeyboardButton(f"📍 {nom[:20]}: Yandex", url=f"https://yandex.ru/navi/?rtext=~{a},{b}&rtt=auto"),
-                 InlineKeyboardButton(f"📍 {nom[:20]}: Google", url=f"https://www.google.com/maps/dir/?api=1&destination={a},{b}")]
-                for nom, (a, b) in joy["filiallar"][:20]]
+        return [yol_tugmalari(nuqta, nom[:20]) for nom, nuqta in joy["filiallar"][:20]]
     if joy.get("nuqta"):
-        n = "{},{}".format(*joy["nuqta"])
-        return [[InlineKeyboardButton("📍 Yandex Navigator", url=f"https://yandex.ru/navi/?rtext=~{n}&rtt=auto"),
-                 InlineKeyboardButton("📍 Google Maps", url=f"https://www.google.com/maps/dir/?api=1&destination={n}")]]
+        return [yol_tugmalari(joy["nuqta"])]
     q = quote(joy["qidir"][:150])
-    return [[InlineKeyboardButton("🔎 Yandex: manzil", url=f"https://yandex.uz/maps/?text={q}"),
-             InlineKeyboardButton("🔎 Google: manzil", url=f"https://www.google.com/maps/search/?api=1&query={q}")]]
+    return [[InlineKeyboardButton("🔎 Yandex", url=f"https://yandex.uz/maps/?text={q}"),
+             InlineKeyboardButton("🚚 Dostavka", url=dostavka()),  # borish manzilini odam yozadi
+             InlineKeyboardButton("🔎 Google", url=f"https://www.google.com/maps/search/?api=1&query={q}")]]
 
 
 ROLLAR = {"menejer": "Menejer", "xotam": "Xotam aka"}
