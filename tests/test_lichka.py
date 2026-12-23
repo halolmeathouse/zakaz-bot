@@ -35,6 +35,7 @@ class AI:
 @pytest.fixture
 def s(tmp_path, monkeypatch):
     monkeypatch.setattr(L, "KUTISH", 0.03)
+    monkeypatch.setattr(L, "YANGI_ROLLAR", ["menejer", "xotam"])  # eski, ikki tasdiqli tartib ham sinalsin
     monkeypatch.setattr(L, "KECHIK_SOAT", (0, 0))
     ai = AI()
     l = L.Lichka(GURUH, ADMIN, "narxlar", "m", "k", str(tmp_path), ai=ai)
@@ -558,4 +559,18 @@ def test_bolim_ochirilsa_zakaz_yoqolmaydi(s):
         s.ai.navbat = [dict(holat="yangi_zakaz", javob="Rahmat", zakaz=z())]
         await s.l.xabar(m(), s.c); await asyncio.sleep(.1)
         assert s.l.d["chatlar"][KALIT]["guruh_msg"] and any("bo'lim guruhdan" in str(a.args) for a in s.bot.send_message.call_args_list)
+    yur(f)
+
+
+def test_faqat_menejer_tasdiqlaydi(s, monkeypatch):
+    monkeypatch.setattr(L, "YANGI_ROLLAR", ["menejer"])
+    async def f():
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z())]
+        await s.l.xabar(m(), s.c); await asyncio.sleep(.1)
+        k = str(guruh(s)[0].kwargs["reply_markup"])
+        assert "lt:menejer:ha" in k and "xotam" not in k
+        await bos(s, s.l.d["chatlar"][KALIT]["guruh_msg"], "menejer:ha")
+        assert "tasdiqlandi" in mijoz(s)[-1].args[1]
+        s.l.d["tasdiq"]["500"] = {"kalit": KALIT, "joy": None}  # eski zakazda ikkala qator qoladi
+        assert "lt:xotam:ha" in str(s.l.tugma(500))
     yur(f)

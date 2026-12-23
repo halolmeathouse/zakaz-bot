@@ -209,6 +209,11 @@ def xarita_tugmalari(joy):
 
 
 ROLLAR = {"menejer": "Menejer", "xotam": "Xotam aka"}
+YANGI_ROLLAR = ["menejer"]  # yangi zakazni kim tasdiqlaydi. "rollar"i yozilmagan eski zakazlarda ikkala qator qoladi.
+
+
+def rollari(t):
+    return t.get("rollar") or list(ROLLAR)
 
 
 class Lichka:
@@ -538,6 +543,8 @@ class Lichka:
                     self.d["chatlar"][kalit]["guruh_msg"] = x["tugma"]
                     self.saqla()
                     if any(k in t for k in ROLLAR):
+                        self.d["tasdiq"][str(x["tugma"])]["rollar"] = rollari(t)
+                        self.saqla()
                         await bot.edit_message_reply_markup(chat_id=self.guruh_id, message_id=x["tugma"], reply_markup=self.tugma(x["tugma"]))
                     await bot.edit_message_reply_markup(chat_id=self.guruh_id, message_id=eski, reply_markup=None)
             except TelegramError:
@@ -571,7 +578,7 @@ class Lichka:
             except BadRequest as e:
                 if "not found" not in str(e).lower():
                     continue  # xabar joyida
-                t = {**self.d["tasdiq"].get(str(eski), {}), "kalit": kalit, "joy": self.joy(ch)}
+                t = {**self.d["tasdiq"].get(str(eski), {"rollar": YANGI_ROLLAR}), "kalit": kalit, "joy": self.joy(ch)}
                 x = await self.guruhga_yoz(c.bot, ch, zakaz_matni(ch), reply_markup=self.tugma(eski, joy=t["joy"]), disable_notification=True)
                 self.d["tasdiq"].pop(str(eski), None)
                 self.d["tasdiq"][str(x.message_id)] = t
@@ -596,7 +603,7 @@ class Lichka:
         y = await bot.send_message(self.guruh_id, f"👆 {nom or (ch or {}).get('ism', 'Zakaz')}: tasdiqlash", reply_markup=self.tugma(joy=joy),
                                    message_thread_id=x["mavzu"], reply_to_message_id=x["id"], allow_sending_without_reply=True, disable_notification=True)
         x["tugma"] = y.message_id
-        self.d["tasdiq"][str(y.message_id)] = {"kalit": kalit, "joy": joy}
+        self.d["tasdiq"][str(y.message_id)] = {"kalit": kalit, "joy": joy, "rollar": YANGI_ROLLAR}
         self.saqla()
 
     async def tashlanganmi(self, ch):
@@ -628,7 +635,7 @@ class Lichka:
             t = self.d["tasdiq"].setdefault(str(x["tugma"]), {})
             t["kalit"], ch["guruh_msg"] = kalit, x["tugma"]
             await self.joy_yangila(ch, bot)
-            if all(t.get(rol, {}).get("ha") for rol in ROLLAR) and not t.get("xabar_ketdi"):
+            if all(t.get(rol, {}).get("ha") for rol in rollari(t)) and not t.get("xabar_ketdi"):
                 t["xabar_ketdi"] = True  # mijozga bog'lanishidan oldin tasdiqlab bo'lishgan
                 await self.javob(ch, "✅ Zakazingiz tasdiqlandi. Rahmat!", bot, kuzatsin=False)
         ch["kechik"] = None
@@ -846,10 +853,10 @@ class Lichka:
 
     # ---- guruh ----
     def tugma(self, msg_id=None, joy=None):
-        """Xarita qatori va ikki tasdiq qatori: sotuv menejeri va Xotam aka alohida tasdiqlaydi yoki otkaz qiladi."""
-        t = self.d["tasdiq"].get(str(msg_id), {})
+        """Xarita qatori va tasdiq qatori: sotuv menejeri tasdiqlaydi yoki otkaz qiladi."""
+        t = self.d["tasdiq"].get(str(msg_id), {"rollar": YANGI_ROLLAR})
         qator = xarita_tugmalari(joy or t.get("joy"))
-        for rol, nom in ROLLAR.items():
+        for rol, nom in ((k, ROLLAR[k]) for k in rollari(t)):
             x = t.get(rol)
             if x:
                 belgi = "✅" if x["ha"] else "❌"
@@ -920,7 +927,7 @@ class Lichka:
                                    reply_markup=self.tugma(joy=self.joy(ch)), reply_to_message_id=eski,
                                    allow_sending_without_reply=True)
         ch["guruh_msg"] = m.message_id
-        self.d["tasdiq"][str(m.message_id)] = {"kalit": kalit, "joy": self.joy(ch)}
+        self.d["tasdiq"][str(m.message_id)] = {"kalit": kalit, "joy": self.joy(ch), "rollar": YANGI_ROLLAR}
         for x in list(self.d["tasdiq"])[:-1000]:
             del self.d["tasdiq"][x]
         self.saqla()
@@ -943,7 +950,7 @@ class Lichka:
             return await q.answer("Bu tugmani faqat ruxsat berilgan menejerlar bosadi", show_alert=True)
         bor = t.get(rol)
         if t.get("aytildi"):
-            return await q.answer("Zakaz ikkala tomondan tasdiqlangan. O'zgarish bo'lsa, mijozga lichkada yozing", show_alert=True)
+            return await q.answer("Zakaz tasdiqlangan, mijozga xabar ketgan. O'zgarish bo'lsa, mijozga lichkada yozing", show_alert=True)
         if amal == "qayt":
             # Adashib bosilgan bo'lsa, faqat bosgan odam qaytarib oladi.
             if not bor:
@@ -955,7 +962,7 @@ class Lichka:
             return await q.answer(f"{bor['ism']} javob berib bo'lgan")
         else:
             t[rol] = {"id": kim.id, "ism": kim.first_name, "ha": amal == "ha"}
-        hammasi = all(t.get(x, {}).get("ha") for x in ROLLAR)
+        hammasi = all(t.get(x, {}).get("ha") for x in rollari(t))
         if hammasi:
             t["aytildi"] = True
         self.saqla()
@@ -986,7 +993,7 @@ class Lichka:
         joy = {"nuqta": nuqta} if nuqta else {"qidir": ", ".join(x for x in (q.get("Mijoz"), manzil) if x)} if manzil else None
         x = await c.bot.send_message(self.guruh_id, matn, reply_markup=self.tugma(joy=joy),
                                      message_thread_id=m.message_thread_id if m.is_topic_message else None)
-        self.d["tasdiq"][str(x.message_id)] = {"kalit": None, "joy": joy}
+        self.d["tasdiq"][str(x.message_id)] = {"kalit": None, "joy": joy, "rollar": YANGI_ROLLAR}
         self.saqla()
 
     async def qayta(self, u, c):
@@ -998,7 +1005,7 @@ class Lichka:
         if not ch or not ch["zakaz"]:
             return await m.reply_text("Bot tashlagan zakazga reply qilib yozing: /qayta")
         eski = ch["guruh_msg"]
-        t = {**self.d["tasdiq"].get(str(eski), {}), "kalit": kalit, "joy": self.joy(ch)}
+        t = {**self.d["tasdiq"].get(str(eski), {"rollar": YANGI_ROLLAR}), "kalit": kalit, "joy": self.joy(ch)}
         x = await self.guruhga_yoz(c.bot, ch, zakaz_matni(ch), reply_markup=self.tugma(eski, joy=t["joy"]))
         self.d["tasdiq"].pop(str(eski), None)
         self.d["tasdiq"][str(x.message_id)] = t
