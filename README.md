@@ -28,6 +28,7 @@ Sotuv guruhi a'zolari xodim hisoblanadi, qolganlar mijoz. Mijoz guruhida bot faq
 - Har bir zakazda xarita tugmalari bor: mijoz lokatsiya yuborgan bo'lsa Yandex Navigator va Google Maps yo'lni ochadi (bot nuqtani keyingi zakazlar uchun eslab qoladi), bo'lmasa manzilni xaritadan qidiradi.
 - Har bir zakaz tagida ikki qator tugma: menejer va Xotam aka alohida "tasdiq" yoki "otkaz" bosadi. Ikkalasi tasdiqlasa, mijozga xabar ketadi. Otkaz bo'lsa, mijozga menejer yozadi. Adashib bosgan odam tugmani qayta bosib qaytarib oladi.
 - Menejer zakazni qo'lda shablonda ("Yangi buyurtma ... Mijoz: ...") yozsa, bot unga reply qilib tugmalarni o'zi qo'yadi.
+- `/tikla` (admin yoki menejer): guruhda o'chib ketgan oxirgi 24 soatlik bot zakazlarini qaytaradi.
 - `/qayta`: bot zakaziga reply. Zakaz yangidan tashlanadi, eskisi o'chadi.
 - `/tugma`: qo'lda yozilgan zakazga reply. Bot uni tasdiq tugmalari bilan qayta tashlaydi. `/tugma 41.31,69.24` deb yozilsa, xarita tugmalari shu nuqtani ochadi.
 - `/xotam`: admin Xotam akaning guruhdagi xabariga reply qiladi, shundan keyin uning tugmasini faqat u bosadi (yoki serverda `XOTAM_ID`).

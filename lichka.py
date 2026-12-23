@@ -35,7 +35,7 @@ ZAKAZ_SXEMA = {
             "filiallar": {"type": "array", "items": {
                 "type": "object", "additionalProperties": False, "required": ["nomi", "nuqta"],
                 "properties": {"nomi": {"type": "string"}, "nuqta": {"type": "string"}}}},
-            "holat": {"type": "string", "enum": ["yangi_zakaz", "zakaz_ozgardi", "zakaz_bekor", "shikoyat", "zakaz_emas"]},
+            "holat": {"type": "string", "enum": ["yangi_zakaz", "zakaz_ozgardi", "zakaz_bekor", "shikoyat", "savol", "zakaz_emas"]},
             "javob": {"type": "string"},
             "zakaz": {
                 "type": "object", "additionalProperties": False,
@@ -94,7 +94,9 @@ holat:
   izoh "⏸ TO'XTATIB TURISH:" yoki "SHART:" deb boshlanadi va mijoz gapi yoziladi
 - shikoyat: mahsulot sifati, kam kelgan yoki adashgan mahsulot, kech qolgan yetkazish haqida norozilik.
   Bitta xabarda zakaz ham bo'lsa, zakaz holatini tanlang va shikoyatni izohga yozing
-- zakaz_emas: savol, salom, to'lov, qarz, shaxsiy gap yoki boshqa narsa. Narx so'rash zakaz emas.
+- savol: mijozga sotuv bo'limi javob berishi kerak bo'lgan savol ("zakazim qachon keladi", "bugun yetkazasizlarmi", "bormi"),
+  siz esa aniq javobni bilmaysiz. U guruhga chiqadi. Javobda savolini sotuv bo'limiga yetkazganingizni ayting.
+- zakaz_emas: salom, to'lov, qarz, shaxsiy gap, siz o'zingiz javob bera oladigan savol yoki boshqa narsa. Narx so'rash zakaz emas.
 Guruhda bir nechta mijoz xodimi yozishi mumkin, har xil filialga so'ralsa, filialni mahsulot nomida yozing.
 Rasmda zakaz ro'yxati bo'lsa, undan o'qing. Chek, to'lov, yuk yoki lokatsiya rasmi zakaz emas.
 Doimiy mijozlar juda qisqa yozadi: "ertaga 5 kg 70/30" ham to'liq zakaz.
@@ -132,6 +134,7 @@ javob: mijozga 1-3 gapli xushmuomala javob, mijoz yozgan til va yozuvda (o'zbek 
 - Shikoyatga: uzr so'rang va gapini sotuv bo'limiga yetkazganingizni, menejer bog'lanishini ayting. Sabab yoki va'da aytmang.
 - "[ovozli xabar, bot eshita olmadi]" bo'lsa: ovozni menejer eshitishini, zakaz bo'lsa yozib yuborishini so'rang.
 - Mijoz odam yoki menejer bilan gaplashmoqchi bo'lsa: menejer shu yerda javob yozishini ayting.
+- Gapini sotuv bo'limiga yetkazdim deb faqat zakaz, "shikoyat" va "savol" holatida yozing, boshqasida bu yolg'on bo'ladi.
 - To'lov, qarz, chek, shaxsiy gap, "rahmat", "ok" va tushunarsiz xabarlarga BO'SH qator qaytaring:
   ularga menejer o'zi javob beradi."""
 
@@ -441,7 +444,19 @@ class Lichka:
         return next((m for soz, m in self.d.get("mavzular", {}).items() if soz in nom), self.mavzu_id)
 
     async def guruhga_yoz(self, bot, ch, matn, **k):
-        return await bot.send_message(self.guruh_id, matn, message_thread_id=self.mavzu(ch), **k)
+        mavzu = self.mavzu(ch)
+        try:
+            return await bot.send_message(self.guruh_id, matn, message_thread_id=mavzu, **k)
+        except BadRequest as e:
+            if not mavzu or "thread not found" not in str(e).lower():
+                raise
+        # Bo'lim o'chirilgan: zakaz yo'qolmasin, umumiy bo'limga tushadi va admin biladi.
+        x = await bot.send_message(self.guruh_id, matn, **k)
+        try:
+            await bot.send_message(self.admin_id, "⚠️ Zakazlar tushadigan bo'lim guruhdan o'chirilgan. Zakaz umumiy bo'limga tushdi.")
+        except TelegramError:
+            log.exception("Adminga yozib bo'lmadi")
+        return x
 
     def rejala(self, kalit, bot, kutish=None):
         eski = self.vazifa.get(kalit)
@@ -499,9 +514,11 @@ class Lichka:
         matn = m.text or m.caption or ""
         if len(matn) < 10 or matn.startswith("/") or (m.from_user and m.from_user.is_bot):
             return False
+        eski = next((x for x in self.d["guruh_matn"] if x["id"] == m.message_id), {})
         self.d["guruh_matn"] = [x for x in self.d["guruh_matn"] if x["id"] != m.message_id][-59:] + [
             {"id": m.message_id, "vaqt": hozir().isoformat(), "matn": KARTA_RAQAMI.sub("[karta raqami]", matn)[:1500],
-             "mavzu": m.message_thread_id if m.is_topic_message else None}]
+             "mavzu": m.message_thread_id if m.is_topic_message else None,
+             **({"tugma": eski["tugma"]} if eski.get("tugma") else {})}]
         self.saqla()
         return True
 
@@ -510,9 +527,57 @@ class Lichka:
         matn = m.text or m.caption or ""
         if re.search(r"buyurtma", matn, re.I) and re.search(r"^\s*mijoz\s*:", matn, re.I | re.M):
             try:
-                await self.tugma_tashla(self.d["guruh_matn"][-1], bot)
+                x = self.d["guruh_matn"][-1]
+                kalit = await self.bot_tashlaganmi(x)
+                eski = kalit and self.d["chatlar"][kalit]["guruh_msg"]
+                await self.tugma_tashla(x, bot, kalit)
+                if kalit:
+                    # Bitta zakazda ikkita tugma turmasin: tasdiqlar menejer yozganiga ko'chadi.
+                    t = self.d["tasdiq"].pop(str(eski), {})
+                    self.d["tasdiq"][str(x["tugma"])].update({k: v for k, v in t.items() if k not in ("kalit", "joy")})
+                    self.d["chatlar"][kalit]["guruh_msg"] = x["tugma"]
+                    self.saqla()
+                    if any(k in t for k in ROLLAR):
+                        await bot.edit_message_reply_markup(chat_id=self.guruh_id, message_id=x["tugma"], reply_markup=self.tugma(x["tugma"]))
+                    await bot.edit_message_reply_markup(chat_id=self.guruh_id, message_id=eski, reply_markup=None)
             except TelegramError:
                 log.exception("Menejer zakaziga tugma qo'yilmadi")
+
+    async def bot_tashlaganmi(self, x):
+        """Menejer yozgan zakaz bot tashlaganining nusxasi bo'lsa, shu mijoz kaliti."""
+        bor = [(k, ch) for k, ch in self.d["chatlar"].items() if ch.get("zakaz") and ch.get("guruh_msg") and ch.get("zakaz_vaqt") and
+               hozir() - datetime.fromisoformat(ch["zakaz_vaqt"]) < timedelta(hours=12)][-20:]
+        if not bor:
+            return None
+        try:
+            r = await self.sora(BOR_QOIDA, f"ZAKAZ:\n{x['matn']}\n\nGURUHDAGI XABARLAR:\n" + "\n---\n".join(
+                f"[{i}] Telegramdagi nomi: {ch['ism']}\n{zakaz_matni(ch)}" for i, (_, ch) in enumerate(bor, 1)), BOR_SXEMA)
+            return bor[r["raqam"] - 1][0] if 0 < r["raqam"] <= len(bor) else None
+        except Exception:
+            log.exception("Bot zakazi bilan solishtirib bo'lmadi")
+            return None
+
+    async def tikla(self, u, c):
+        """/tikla: guruhda o'chib ketgan oxirgi 24 soatlik bot zakazlarini qaytadan tashlaydi. Tasdiqlar qoladi."""
+        if not u.effective_user or u.effective_user.id not in (self.admin_id, *self.d["menejerlar"]):
+            return
+        n = 0
+        for kalit, ch in list(self.d["chatlar"].items()):
+            eski = ch.get("guruh_msg")
+            if not (ch.get("zakaz") and eski and ch.get("zakaz_vaqt") and hozir() - datetime.fromisoformat(ch["zakaz_vaqt"]) < timedelta(hours=24)):
+                continue
+            try:
+                await c.bot.edit_message_reply_markup(chat_id=self.guruh_id, message_id=eski, reply_markup=self.tugma(eski))
+            except BadRequest as e:
+                if "not found" not in str(e).lower():
+                    continue  # xabar joyida
+                t = {**self.d["tasdiq"].get(str(eski), {}), "kalit": kalit, "joy": self.joy(ch)}
+                x = await self.guruhga_yoz(c.bot, ch, zakaz_matni(ch), reply_markup=self.tugma(eski, joy=t["joy"]), disable_notification=True)
+                self.d["tasdiq"].pop(str(eski), None)
+                self.d["tasdiq"][str(x.message_id)] = t
+                ch["guruh_msg"], n = x.message_id, n + 1
+                self.saqla()
+        await c.bot.send_message(self.admin_id, f"O'chib ketgan {n} ta zakaz guruhga qaytarildi.")
 
     async def tugma_tashla(self, x, bot, kalit=None):
         q = {a.strip().lower(): b.strip() for a, _, b in (y.partition(":") for y in x["matn"].splitlines())}
@@ -582,6 +647,11 @@ class Lichka:
                 log.exception("Kechiktirilgan zakaz guruhga ketmadi, bir daqiqadan keyin qayta uriniladi")
                 self.kechikkan[kalit] = asyncio.create_task(self._kechik(kalit, bot, 60, boshi))
 
+    @staticmethod
+    def menejer_yozyapti(ch):
+        mv = ch.get("menejer_vaqt")
+        return bool(mv and hozir() - datetime.fromisoformat(mv) < MENEJER_PAUZA)
+
     async def ishla(self, kalit, bot):
         ch = self.d["chatlar"][kalit]
         if not ch.get("kutmoqda"):
@@ -634,16 +704,18 @@ class Lichka:
         elif holat == "shikoyat":
             await self.guruhga_yoz(bot, ch, (f"❗ Mijoz shikoyati\n👤 {(ch.get('karta') or {}).get('nomi') or ch['ism']}\n\n"
                                              + self.oxirgi_matn(ch))[:4000])
+        elif holat == "savol" and not self.menejer_yozyapti(ch):
+            await self.guruhga_yoz(bot, ch, (f"❓ Mijoz savoli, lichkada javob bering\n👤 {(ch.get('karta') or {}).get('nomi') or ch['ism']}"
+                                             + (f" (@{ch['username']})" if ch.get("username") else "") + "\n\n" + self.oxirgi_matn(ch))[:4000])
         await self.joy_yangila(ch, bot)
         # Tahlil paytida yangi xabar kelgan bo'lsa, u keyingi navbatda ishlanadi.
         yangi_bor = len(ch["tarix"]) != soni or ch["tarix"][-1]["vaqt"] != oxirgi
         ch["kutmoqda"] = yangi_bor and ch["tarix"][-1]["kim"] == "mijoz"
         self.saqla()
 
-        mv = ch.get("menejer_vaqt")
-        menejer_shu_yerda = mv and hozir() - datetime.fromisoformat(mv) < MENEJER_PAUZA
+        menejer_shu_yerda = self.menejer_yozyapti(ch)
         # Mijoz guruhida bot faqat zakazga javob beradi, odamlar orasidagi gapga aralashmaydi.
-        aralashmasin = ch.get("guruh") and holat == "zakaz_emas"
+        aralashmasin = ch.get("guruh") and holat in ("zakaz_emas", "savol")
         if n["javob"].strip() and not aralashmasin and not menejer_shu_yerda and not ch["kutmoqda"] and not ch.get("jim"):
             await self.javob(ch, n["javob"].strip(), bot)
 
@@ -1088,6 +1160,6 @@ class Lichka:
         app.add_handler(CallbackQueryHandler(self.tasdiq, pattern="^lt:"))
         app.add_handler(CallbackQueryHandler(self.ruxsat, pattern="^lega:"))
         app.add_handler(CallbackQueryHandler(self.guruh_ruxsati, pattern="^lguruh:"))
-        for nom, f in (("id", self.guruh_id_ayt), ("mijoz", self.mijoz_kartasi), ("jim", self.jim), ("elon", self.yangilik), ("sinov", self.sinov), ("yonalt", self.yonalt), ("tugma", self.tugma_qoy), ("qayta", self.qayta), ("xotam", self.lavozim), ("menejer", self.lavozim),
+        for nom, f in (("id", self.guruh_id_ayt), ("mijoz", self.mijoz_kartasi), ("jim", self.jim), ("elon", self.yangilik), ("sinov", self.sinov), ("yonalt", self.yonalt), ("tugma", self.tugma_qoy), ("qayta", self.qayta), ("tikla", self.tikla), ("xotam", self.lavozim), ("menejer", self.lavozim),
                        ("saboqlar", self.saboqlar), ("orgat", self.saboqlar), ("ochir", self.saboqlar)):
             app.add_handler(CommandHandler(nom, f))

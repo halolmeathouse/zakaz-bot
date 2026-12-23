@@ -1,3 +1,4 @@
+from telegram.error import BadRequest
 import asyncio, json, os, sys
 from types import SimpleNamespace as N
 from unittest.mock import AsyncMock
@@ -514,4 +515,47 @@ def test_menejer_zakaziga_tugma_va_qayta(s):
         yangi = s.l.d["chatlar"][KALIT]["guruh_msg"]
         assert yangi != eski and "Bunyod" in str(guruh(s)[-1].kwargs["reply_markup"]) and s.bot.delete_message.call_args_list[0].args == (GURUH, eski)
         assert str(eski) not in s.l.d["tasdiq"] and s.l.d["tasdiq"][str(yangi)]["menejer"]["ha"]
+    yur(f)
+
+
+def test_menejer_nusxasi_savol_va_tikla(s):
+    async def f():
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z())]
+        await s.l.xabar(m(), s.c); await asyncio.sleep(.1)
+        eski = s.l.d["chatlar"][KALIT]["guruh_msg"]; await bos(s, eski, "menejer:ha")
+        x = N(text="Yangi buyurtma:\nMijoz: Ali\nDonar 20 kg", caption=None, message_id=77, from_user=N(is_bot=False), chat=N(id=GURUH, type="supergroup"),
+              is_topic_message=True, message_thread_id=9)
+        def u(**k):
+            return N(**{**dict(business_connection=None, business_message=None, edited_business_message=None, message=None, my_chat_member=None,
+                               edited_message=None, deleted_business_messages=None), **k})
+        s.ai.navbat = [dict(raqam=1)]
+        await s.l.update(u(message=x), s.c)
+        yangi = s.l.d["chatlar"][KALIT]["guruh_msg"]
+        assert yangi != eski and str(eski) not in s.l.d["tasdiq"] and s.l.d["tasdiq"][str(yangi)]["menejer"]["ha"]
+        assert s.bot.edit_message_reply_markup.call_args.kwargs["reply_markup"] is None
+        n = len(guruh(s)); await s.l.update(u(edited_message=x), s.c)
+        assert len(guruh(s)) == n and s.l.d["guruh_matn"][-1]["tugma"] == yangi  # tahrirda tugma yo'qolmaydi
+        s.bot.edit_message_reply_markup.side_effect = BadRequest("Message is not modified")
+        await s.l.tikla(N(effective_user=N(id=s.l.admin_id)), s.c); assert s.l.d["chatlar"][KALIT]["guruh_msg"] == yangi
+        s.bot.edit_message_reply_markup.side_effect = BadRequest("Message to edit not found")
+        await s.l.tikla(N(effective_user=N(id=s.l.admin_id)), s.c)
+        q = s.l.d["chatlar"][KALIT]["guruh_msg"]; assert q != yangi and s.l.d["tasdiq"][str(q)]["menejer"]["ha"]
+        s.ai.navbat = [dict(holat="savol", javob="Savolingizni yetkazdim", zakaz=z())]
+        await s.l.xabar(m(matn="Bugun keladimi"), s.c); await asyncio.sleep(.1)
+        assert any("Mijoz savoli" in str(a.args) and "Bugun keladimi" in str(a.args) for a in guruh(s))
+    yur(f)
+
+
+def test_bolim_ochirilsa_zakaz_yoqolmaydi(s):
+    async def f():
+        asl = s.bot.send_message.side_effect
+        async def yubor(*a, **k):
+            if k.get("message_thread_id"):
+                raise BadRequest("Message thread not found")
+            return await asl(*a, **k) if asyncio.iscoroutinefunction(asl) else asl(*a, **k)
+        s.bot.send_message.side_effect = yubor
+        s.l.mavzu_id = 5
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="Rahmat", zakaz=z())]
+        await s.l.xabar(m(), s.c); await asyncio.sleep(.1)
+        assert s.l.d["chatlar"][KALIT]["guruh_msg"] and any("bo'lim guruhdan" in str(a.args) for a in s.bot.send_message.call_args_list)
     yur(f)
