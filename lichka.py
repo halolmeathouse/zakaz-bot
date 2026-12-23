@@ -117,8 +117,9 @@ Aytilmagan maydon bo'sh qator bo'lsin.
   Aniq bo'lmasa mijoz yozganini o'zicha qoldiring. "pishgan", "xom", "yog'li", "60 sm" kabi belgilar nomida qolsin.
 - "Mijoz kartasi"dagi izoh sotuv bo'limining qoidasi: mijoz mahsulot yoki turini aytmasa, shu izohdan to'ldiring.
   Karta izohi ham yo'q va faqat miqdor aytilib, mahsulot aytilmagan bo'lsa ("yana 5 kg qo'shing"), nomi "?" bo'lsin va javobda qaysi mahsulot ekanini so'rang.
-- izoh: o'rash, taksi, qaysi filialga, "avvalgisidek" kabi qo'shimcha gaplar.
-- yetkazish: "ertaga" kabi so'zni sana bilan yozing. Soat 00:00-05:00 da "ertaga" noaniq: mijoz so'zini ham yozing.
+- izoh: o'rash, taksi, "avvalgisidek" kabi muhim qo'shimcha gap. Juda qisqa yozing (10 so'zgacha), boshqa maydonda borini takrorlamang.
+- yetkazish: juda qisqa, "24.12 09:00" ko'rinishida; soat aytilmasa faqat sana. "ertaga" kabi so'zni sanaga aylantiring.
+  Soat 00:00-05:00 da "ertaga" noaniq: "24.12 (ertaga dedi)" deb yozing. Filiallarga vaqt har xil bo'lsa: "24.12 09:00 Yunusobod, 12:00 Sergeli".
 
 filiallar: suhbatda mijoz yuborgan "Lokatsiya: ...?q=" nuqtasi aynan qaysi filialiniki ekani aytilgan bo'lsa ("bu Ibn Sino"), filial nomi va
   "kenglik,uzunlik"ni linkdan aynan ko'chirib yozing. Aytilmagan bo'lsa bo'sh ro'yxat.
@@ -150,29 +151,25 @@ def yangimi(ch):
     return bool(ch.get("yangi_mijoz")) and ch.get("zakaz_soni", 0) <= 1
 
 
-def zakaz_matni(ch, sarlavha="Yangi buyurtma"):
-    """Menejerlar guruhda qo'lda yozadigan ko'rinishning o'zi."""
-    z, k = ch["zakaz"], ch.get("karta", {})
-    nomi = z["mijoz"] or k.get("nomi") or ch["ism"]
+def zakaz_matni(ch, sarlavha="", qayta=False):
+    """Guruhdagi zakaz: iloji boricha qisqa, bo'sh maydon yozilmaydi. qayta: qayta tashlanganda asl vaqti ham yoziladi."""
+    z, k, yangi = ch["zakaz"], ch.get("karta") or {}, yangimi(ch)
+    nomi = z["mijoz"] or k.get("nomi")
     manzil, tel = z["manzil"] or k.get("manzil", ""), z["telefon"] or k.get("telefon", "")
-    yoq = [n for n, v in (("telefon", tel), ("yetkazib berish joyi", manzil)) if not v]
-    yoq += ["qaysi mahsulot ekani" for m in z["mahsulotlar"] if m["nomi"].strip() in ("", "?")]
+    # Doimiy mijozning nomi va telefonini menejerlar biladi, faqat yangi mijozda so'raladi.
+    yoq = [n for n, v in (("nomi", nomi), ("telefon", tel), ("manzil", manzil)) if not v] if yangi else []
+    yoq += ["mahsulot" for m in z["mahsulotlar"] if m["nomi"].strip() in ("", "?")]
     yoq += [f"{m['nomi']} miqdori" for m in z["mahsulotlar"] if not m["miqdor"]]
-    if not (z["mijoz"] or k.get("nomi")):
-        yoq.insert(0, "do'kon nomi")
-    q = [f"{sarlavha}: 🤖", "Sana va vaqti: " + datetime.fromisoformat(ch["zakaz_vaqt"]).strftime("%d.%m.%Y %H:%M"),
-         "Yetkazib berish vaqti: " + z["yetkazish"], "",
-         "Mijoz: " + nomi + (f" (@{ch['username']})" if ch.get("username") else ""),
-         "Yetkazib berish joyi: " + manzil, "Tel: " + tel, "", "Mahsulot miqdori turi:"]
+    aloqa = f" (@{ch['username']})" if ch.get("username") and not tel else ""
+    q = [f"🤖 {sarlavha}{nomi or ch['ism']}{aloqa}" + (" 🆕 yangi mijoz" if yangi else "")]
     q += [f"{m['nomi']} - {m['miqdor'] or '?'}" for m in z["mahsulotlar"]]
-    q += ["", "Jami to'lov: " + z["tolov"]]
-    izoh = [x for x in ("🆕 YANGI MIJOZ, menejer yaxshilab gaplashishi kerak" if yangimi(ch) else "", z["izoh"]) if x]
-    if izoh:
-        q += ["", "Izoh: " + ". ".join(izoh)]
+    q += [f"{belgi} {x}" for belgi, x in (("🕘", z["yetkazish"]), ("📍", manzil), ("📞", tel), ("💰", z["tolov"]), ("📝", z["izoh"])) if x]
+    if qayta:
+        q.append("🕐 Yozilgan: " + datetime.fromisoformat(ch["zakaz_vaqt"]).strftime("%d.%m %H:%M"))
     if yoq:
-        q += ["", "⚠️ Aniqlash kerak: " + ", ".join(yoq)]
-    if ch.get("asl"):
-        q += ["", "💬 Mijoz yozgani:", ch["asl"][-1200:]]
+        q.append("⚠️ Aniqlang: " + ", ".join(yoq))
+        if ch.get("asl"):  # noaniq joyi bo'lsagina mijozning o'z gapi kerak
+            q.append("💬 " + ch["asl"][-300:])
     return "\n".join(q)[:4000]
 
 
@@ -571,7 +568,7 @@ class Lichka:
             return None
         try:
             r = await self.sora(BOR_QOIDA, f"ZAKAZ:\n{x['matn']}\n\nGURUHDAGI XABARLAR:\n" + "\n---\n".join(
-                f"[{i}] Telegramdagi nomi: {ch['ism']}\n{zakaz_matni(ch)}" for i, (_, ch) in enumerate(bor, 1)), BOR_SXEMA)
+                f"[{i}] Telegramdagi nomi: {ch['ism']}\n{zakaz_matni(ch)}\nMijoz yozgani: {ch.get('asl', '')[-1200:]}" for i, (_, ch) in enumerate(bor, 1)), BOR_SXEMA)
             return bor[r["raqam"] - 1][0] if 0 < r["raqam"] <= len(bor) else None
         except Exception:
             log.exception("Bot zakazi bilan solishtirib bo'lmadi")
@@ -592,7 +589,7 @@ class Lichka:
                 if "not found" not in str(e).lower():
                     continue  # xabar joyida
                 t = {**self.d["tasdiq"].get(str(eski), {"rollar": YANGI_ROLLAR}), "kalit": kalit, "joy": self.joy(ch)}
-                x = await self.guruhga_yoz(c.bot, ch, zakaz_matni(ch), reply_markup=self.tugma(eski, joy=t["joy"]), disable_notification=True)
+                x = await self.guruhga_yoz(c.bot, ch, zakaz_matni(ch, qayta=True), reply_markup=self.tugma(eski, joy=t["joy"]), disable_notification=True)
                 self.d["tasdiq"].pop(str(eski), None)
                 self.d["tasdiq"][str(x.message_id)] = t
                 ch["guruh_msg"], n = x.message_id, n + 1
@@ -625,7 +622,7 @@ class Lichka:
         if not xabarlar:
             return None
         try:
-            r = await self.sora(BOR_QOIDA, f"ZAKAZ:\nTelegramdagi nomi: {ch['ism']}\n{zakaz_matni(ch)}\n\nGURUHDAGI XABARLAR:\n" + "\n---\n".join(
+            r = await self.sora(BOR_QOIDA, f"ZAKAZ:\nTelegramdagi nomi: {ch['ism']}\n{zakaz_matni(ch)}\nMijoz yozgani: {ch.get('asl', '')[-1200:]}\n\nGURUHDAGI XABARLAR:\n" + "\n---\n".join(
                 f"[{i}] {x['matn']}" for i, x in enumerate(xabarlar, 1)), BOR_SXEMA)
             return xabarlar[r["raqam"] - 1] if 0 < r["raqam"] <= len(xabarlar) else None
         except Exception:
@@ -869,15 +866,16 @@ class Lichka:
         """Xarita qatori va tasdiq qatori: sotuv menejeri tasdiqlaydi yoki otkaz qiladi."""
         t = self.d["tasdiq"].get(str(msg_id), {"rollar": YANGI_ROLLAR})
         qator = xarita_tugmalari(joy or t.get("joy"))
+        yakka = rollari(t) == ["menejer"]
         for rol, nom in ((k, ROLLAR[k]) for k in rollari(t)):
             x = t.get(rol)
             if x:
                 belgi = "✅" if x["ha"] else "❌"
-                kim = nom if rol == "xotam" else f"{nom} ({x['ism']})"
+                kim = nom if rol == "xotam" else x["ism"] if yakka else f"{nom} ({x['ism']})"
                 qator.append([InlineKeyboardButton(f"{belgi} {kim} {'tasdiqladi' if x['ha'] else 'otkaz qildi'}",
                                                    callback_data=f"lt:{rol}:qayt")])
             else:
-                qator.append([InlineKeyboardButton(f"✅ {nom}: tasdiq", callback_data=f"lt:{rol}:ha"),
+                qator.append([InlineKeyboardButton("✅ Tasdiq" if yakka else f"✅ {nom}: tasdiq", callback_data=f"lt:{rol}:ha"),
                               InlineKeyboardButton("❌ Otkaz", callback_data=f"lt:{rol}:yoq")])
         return InlineKeyboardMarkup(qator)
 
@@ -936,7 +934,7 @@ class Lichka:
         eski = ch.get("guruh_msg") if ozgardi else None
         if eski:
             t["eskirgan"] = True
-        m = await self.guruhga_yoz(bot, ch, zakaz_matni(ch, "✏️ BUYURTMA O'ZGARDI" if ozgardi else "Yangi buyurtma"),
+        m = await self.guruhga_yoz(bot, ch, zakaz_matni(ch, "✏️ O'ZGARDI: " if ozgardi else ""),
                                    reply_markup=self.tugma(joy=self.joy(ch)), reply_to_message_id=eski,
                                    allow_sending_without_reply=True)
         ch["guruh_msg"] = m.message_id
@@ -1019,7 +1017,7 @@ class Lichka:
             return await m.reply_text("Bot tashlagan zakazga reply qilib yozing: /qayta")
         eski = ch["guruh_msg"]
         t = {**self.d["tasdiq"].get(str(eski), {"rollar": YANGI_ROLLAR}), "kalit": kalit, "joy": self.joy(ch)}
-        x = await self.guruhga_yoz(c.bot, ch, zakaz_matni(ch), reply_markup=self.tugma(eski, joy=t["joy"]))
+        x = await self.guruhga_yoz(c.bot, ch, zakaz_matni(ch, qayta=True), reply_markup=self.tugma(eski, joy=t["joy"]))
         self.d["tasdiq"].pop(str(eski), None)
         self.d["tasdiq"][str(x.message_id)] = t
         ch["guruh_msg"] = x.message_id
