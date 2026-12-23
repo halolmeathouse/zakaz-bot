@@ -192,10 +192,9 @@ def sodda(x):
 
 
 def yol_tugmalari(nuqta, nom=""):
-    """Fabrikadan mijozgacha tayyor yo'l: Yandex Navigator, Yandex Go'dagi Dostavka tarifi va Google Maps."""
+    """Fabrikadan mijozgacha tayyor yo'l: Yandex Navigator, Yandex Go'dagi Dostavka tarifi."""
     (a, b), (x, y) = FABRIKA, nuqta
-    return [InlineKeyboardButton(f"🧭 {nom or 'Navigator'}", url=f"https://yandex.ru/navi/?rtext={a},{b}~{x},{y}&rtt=auto"),
-            InlineKeyboardButton("🗺 Google", url=f"https://www.google.com/maps/dir/?api=1&origin={a},{b}&destination={x},{y}"),
+    return [InlineKeyboardButton(f"🧭 {nom or 'Yandex Navigator'}", url=f"https://yandex.ru/navi/?rtext={a},{b}~{x},{y}&rtt=auto"),
             InlineKeyboardButton("🚚 Dostavka" if nom else "🚚 Yandex Dostavka chaqirish", url=dostavka(nuqta))]
 
 
@@ -214,11 +213,9 @@ def xarita_tugmalari(joy):
     if joy.get("filiallar"):
         return [yol_tugmalari(nuqta, nom[:20]) for nom, nuqta in joy["filiallar"][:20]]
     if joy.get("nuqta"):
-        *xarita, taksi = yol_tugmalari(joy["nuqta"])
-        return [xarita, [taksi]]
+        return [[x] for x in yol_tugmalari(joy["nuqta"])]
     q = quote(joy["qidir"][:150])
-    return [[InlineKeyboardButton("🔎 Yandex", url=f"https://yandex.uz/maps/?text={q}"),
-             InlineKeyboardButton("🔎 Google", url=f"https://www.google.com/maps/search/?api=1&query={q}")],
+    return [[InlineKeyboardButton("🔎 Yandex: manzil", url=f"https://yandex.uz/maps/?text={q}")],
             [InlineKeyboardButton("🚚 Yandex Dostavka chaqirish", url=dostavka())]]  # borish manzilini odam yozadi
 
 
