@@ -166,7 +166,7 @@ def test_menejer_kartasi_eslab_qolinadi(s):
     async def f():
         s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z())] * 2
         await s.l.xabar(m("5 kg 70/30"), s.c); await asyncio.sleep(.08)
-        assert "💬 5 kg 70/30" in guruh(s)[0].args[1]
+        assert "💬 Mijoz: 5 kg 70/30" in guruh(s)[0].args[1]
         x = AsyncMock(); x.text = "/mijoz Test Kafe; Markaz; 901112233"; x.chat = N(id=GURUH); x.reply_to_message = N(message_id=10)
         await s.l.mijoz_kartasi(N(effective_message=x), s.c)
         assert "🤖 Test Kafe" in s.bot.edit_message_text.call_args.args[0]
@@ -278,7 +278,7 @@ def test_ikki_tasdiq_va_otkaz(s):
         s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z()), dict(holat="yangi_zakaz", javob="", zakaz=z())]
         await s.l.xabar(m(), s.c); await asyncio.sleep(.08)
         await s.l.xabar(m("yana zakaz"), s.c); await asyncio.sleep(.08)
-        assert [len(x) for x in guruh(s)[0].kwargs["reply_markup"].inline_keyboard] == [2, 2]
+        assert [len(x) for x in guruh(s)[0].kwargs["reply_markup"].inline_keyboard] == [2, 2, 1]
         # Birinchi zakaz ikkinchisi kelgandan keyin ham tasdiqlanadi.
         q = await bos(s, 10, "menejer:ha")
         assert "Bunyod" in q.edit_message_reply_markup.call_args.args[0].inline_keyboard[0][0].text and not mijoz(s)
@@ -502,7 +502,7 @@ def test_menejer_zakaziga_tugma_va_qayta(s):
     async def f():
         s.l.d["kartalar"] = {"5": {"nomi": "Moskva shaurma", "lokatsiya": [41.2, 69.3]}}
         x = N(text="Yangi buyurtma:\nMijoz: Moskva shaurma\nTel: 1", caption=None, message_id=77, from_user=N(is_bot=False), chat=N(id=GURUH, type="supergroup"),
-              is_topic_message=True, message_thread_id=9)
+              is_topic_message=True, message_thread_id=9, reply_to_message=None)
         u = N(business_connection=None, business_message=None, edited_business_message=None, message=x, my_chat_member=None, edited_message=None, deleted_business_messages=None)
         await s.l.update(u, s.c)
         k = guruh(s)[0].kwargs
@@ -525,7 +525,7 @@ def test_menejer_nusxasi_savol_va_tikla(s):
         await s.l.xabar(m(), s.c); await asyncio.sleep(.1)
         eski = s.l.d["chatlar"][KALIT]["guruh_msg"]; await bos(s, eski, "menejer:ha")
         x = N(text="Yangi buyurtma:\nMijoz: Ali\nDonar 20 kg", caption=None, message_id=77, from_user=N(is_bot=False), chat=N(id=GURUH, type="supergroup"),
-              is_topic_message=True, message_thread_id=9)
+              is_topic_message=True, message_thread_id=9, reply_to_message=None)
         def u(**k):
             return N(**{**dict(business_connection=None, business_message=None, edited_business_message=None, message=None, my_chat_member=None,
                                edited_message=None, deleted_business_messages=None), **k})
@@ -576,11 +576,69 @@ def test_faqat_menejer_tasdiqlaydi(s, monkeypatch):
     yur(f)
 
 
-def test_guruh_matni_qisqa():
-    ch = {"ism": "B", "username": "b", "eski": True, "asl": "ertaga 100 ta", "zakaz_vaqt": "2026-12-23T03:55:00+05:00",
-          "karta": {"nomi": "Test Kafe", "manzil": "Keles", "telefon": "901112233"},
-          "zakaz": {"mijoz": "", "telefon": "", "manzil": "", "yetkazish": "24.12 09:00", "tolov": "", "izoh": "",
-                    "mahsulotlar": [{"nomi": "Kotlet 120gr", "miqdor": "100 ta"}]}}
-    kutilgan = "🤖 Test Kafe\nKotlet 120gr - 100 ta\n🕘 24.12 09:00\n📍 Keles\n📞 901112233"
-    assert L.zakaz_matni(ch) == kutilgan
-    assert L.zakaz_matni(ch, qayta=True) == kutilgan + "\n🕐 Yozilgan: 23.12 03:55"
+def zakaz(ch=None, **k):
+    return {"ism": "B", "username": "b", "asl": "ertaga 100 ta", "zakaz_vaqt": "2026-12-23T03:55:00+05:00",
+            "karta": {"nomi": "Test Kafe", "manzil": "Keles", "telefon": "901112233"}, **(ch or {}),
+            "zakaz": z(**{**dict(yetkazish="24.12 09:00", jami=0, shubha=False,
+                                 mahsulotlar=[{"nomi": "Kotlet 120gr", "miqdor": "100 ta", "narx": 10200, "soni": 100}]), **k})}
+
+
+def test_guruh_matni():
+    assert L.zakaz_matni(zakaz()) == ("🤖 Test Kafe\nKotlet 120gr - 100 ta\n🛒 Berildi: 23.12 03:55\n🚚 Yetkazish: 24.12 09:00\n"
+                                      "💰 Jami: ~1 020 000 so'm (ro'yxat narxida)\n📍 Keles\n📞 901112233")
+    assert "💬 Mijoz: ertaga 100 ta" in L.zakaz_matni(zakaz(shubha=True))
+    assert "Yetkazish: aytilmagan" in L.zakaz_matni(zakaz(yetkazish=""))
+    noaniq = [{"nomi": "Kotlet 120gr", "miqdor": "100 ta", "narx": 10200, "soni": 100}, {"nomi": "Donar", "miqdor": "2 ta", "narx": 0, "soni": 0}]
+    assert "Jami: menejer yozadi" in L.zakaz_matni(zakaz(mahsulotlar=noaniq))
+    assert "Jami: 950 000 so'm\n" in L.zakaz_matni(zakaz(jami=950000))
+    assert "Jami: 1 020 000 so'm\n" in L.zakaz_matni(zakaz({"karta": {"nomi": "T", "manzil": "K", "narxlar": {"kotlet 120 gr": 10200}}}))
+
+
+def test_menejer_tahrirlaydi(s, monkeypatch):
+    monkeypatch.setattr(L, "YANGI_ROLLAR", ["menejer"])
+
+    async def tugma(msg, kim):
+        q = AsyncMock(); q.data = "lq"; q.message = N(chat=N(id=GURUH), message_id=msg, message_thread_id=3); q.from_user = N(id=kim, first_name="Bunyod <1>")
+        await s.l.tahrir_sora(N(callback_query=q), s.c)
+        return q
+
+    def javob(matn, savol, kim=5):
+        return N(chat=N(id=GURUH, type="supergroup"), from_user=N(id=kim, first_name="Bunyod", is_bot=False), sender_chat=None, text=matn, caption=None,
+                 message_id=500, reply_to_message=N(message_id=savol), reply_text=AsyncMock(), is_topic_message=True, message_thread_id=3)
+
+    async def yubor(x):
+        with pytest.raises(L.ApplicationHandlerStop):
+            await s.l.update(N(business_connection=None, business_message=None, edited_business_message=None, my_chat_member=None,
+                               message=x, edited_message=None, deleted_business_messages=None), s.c)
+        await asyncio.sleep(.05)
+
+    async def f():
+        s.l.d["menejerlar"] = [5]
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z())]
+        await s.l.xabar(m("20 kg donar"), s.c); await asyncio.sleep(.1)
+        g = guruh(s)[0]; msg = s.l.d["chatlar"][f"{EGA}:{MIJOZ}"]["guruh_msg"]
+        assert g.kwargs["reply_markup"].inline_keyboard[-1][0].callback_data == "lq"
+        await tugma(msg, 77)
+        assert len(guruh(s)) == 1  # begona odam tahrirlay olmaydi
+        await tugma(msg, 5)
+        assert "Bunyod &lt;1&gt;" in guruh(s)[1].args[1]
+        savol = int(next(iter(s.l.d["tahrir"])))
+        x = javob("30 kg", savol, kim=77); await yubor(x)
+        assert "faqat menejerlar" in x.reply_text.call_args.args[0] and len(s.ai.sorov) == 1
+        yangi = z(mahsulotlar=[{"nomi": "Donar 70/30% go'sht", "miqdor": "30 kg", "narx": 98000, "soni": 30}], jami=0, shubha=False)
+        s.ai.navbat = [dict(tushunarli=False, zakaz=yangi, narxlar=[]),
+                       dict(tushunarli=True, zakaz=yangi, narxlar=[{"nomi": "Donar 70/30% go'sht", "narx": 98000}])]
+        x = javob("rahmat hammaga", savol); await yubor(x)
+        assert "Tushunmadim" in x.reply_text.call_args.args[0] and not s.bot.edit_message_text.called
+        x = javob("30 kg, narxi 98 ming", savol); await yubor(x)
+        matn = s.bot.edit_message_text.call_args
+        assert "30 kg" in matn.args[0] and "Jami: 2 940 000 so'm\n" in matn.args[0] and "Bunyod tahrirladi" in matn.args[0]
+        assert matn.kwargs["message_id"] == msg and "✅" in x.reply_text.call_args.args[0] and not s.l.d["tahrir"]
+        assert not mijoz(s) and not s.l.d["guruh_matn"]  # mijozga xabar ketmaydi, gap qo'lda yozilgan zakaz deb olinmaydi
+        assert s.l.d["kartalar"][str(MIJOZ)]["narxlar"] == {"Donar 70/30% go'sht": 98000}
+        s.ai.navbat = [dict(holat="zakaz_emas", javob="", zakaz=z())]
+        await s.l.xabar(m("rahmat"), s.c); await asyncio.sleep(.1)
+        assert "Menejer tuzatishlari: 30 kg, narxi 98 ming" in str(s.ai.sorov[-1])
+        await tugma(999, 5)  # eskirgan zakaz
+        assert len(guruh(s)) == 2
+    yur(f)

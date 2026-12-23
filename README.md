@@ -27,6 +27,8 @@ Sotuv guruhi a'zolari xodim hisoblanadi, qolganlar mijoz. Mijoz guruhida bot faq
 - `/mijoz Do'kon nomi; manzil; telefon; doimiy izoh`: guruhda bot zakaziga reply qilib yoziladi. Bot mijozni eslab qoladi. Izoh masalan: `turini aytmasa, donar 30/70`.
 - Har bir zakazda yo'l tugmalari bor: mijoz lokatsiya yuborgan bo'lsa Yandex Navigator va Yandex Go Dostavka fabrikadan (`FABRIKA`) mijozgacha tayyor yo'l ochadi (bot nuqtani keyingi zakazlar uchun eslab qoladi), bo'lmasa manzilni xaritadan qidiradi.
 - Har bir zakaz tagida menejer "tasdiq" yoki "otkaz" bosadi. Tasdiqlansa, mijozga darrov xabar ketadi. Otkaz bo'lsa, mijozga menejer yozadi. (Xotam aka tasdig'i 2026-12-23 dan olib tashlangan, undan oldingi zakazlarda qoladi.)
+- Zakaz tagidagi "✏️ Tahrirlash" tugmasini menejer bossa, bot nima o'zgarishini so'raydi. Oddiy gap bilan javob yozilsa ("30 kg, narxi 98 ming, ertaga 10:00"), zakaz o'sha xabarning o'zida yangilanadi. Aytilgan narx shu mijozning keyingi zakazlarida ham ishlatiladi. Mijozga xabar ketmaydi.
+- Jami narx ro'yxat narxida hisoblanib "~" bilan yoziladi, kelishilgan narx bilinsa aniq chiqadi. Miqdor yoki narx noaniq bo'lsa "menejer yozadi".
 - Menejer zakazni qo'lda shablonda ("Yangi buyurtma ... Mijoz: ...") yozsa, bot unga reply qilib tugmalarni o'zi qo'yadi.
 - `/tikla` (admin yoki menejer): guruhda o'chib ketgan oxirgi 24 soatlik bot zakazlarini qaytaradi.
 - `/qayta`: bot zakaziga reply. Zakaz yangidan tashlanadi, eskisi o'chadi.

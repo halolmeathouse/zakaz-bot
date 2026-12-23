@@ -3,14 +3,14 @@
 Bot Telegram akkauntga "chatbot" (Secretary Mode) sifatida ulanadi. Shundan keyin
 mijozlarning lichkaga yozganlari botga business_message bo'lib keladi.
 """
-import asyncio, base64, io, json, logging, os, re
+import asyncio, base64, html, io, json, logging, os, re
 from datetime import datetime, timedelta
 from urllib.parse import quote, unquote
 from zoneinfo import ZoneInfo
 
 from anthropic import AsyncAnthropic
 from openai import AsyncOpenAI
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram import ForceReply, InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.error import BadRequest, TelegramError
 from telegram.ext import ApplicationHandlerStop, CallbackQueryHandler, CommandHandler, MessageHandler, TypeHandler, filters
 
@@ -42,17 +42,26 @@ ZAKAZ_SXEMA = {
             "javob": {"type": "string"},
             "zakaz": {
                 "type": "object", "additionalProperties": False,
-                "required": ["mijoz", "telefon", "manzil", "yetkazish", "tolov", "mahsulotlar", "izoh"],
+                "required": ["mijoz", "telefon", "manzil", "yetkazish", "tolov", "mahsulotlar", "izoh", "jami", "shubha"],
                 "properties": {
                     **{k: {"type": "string"} for k in ("mijoz", "telefon", "manzil", "yetkazish", "tolov", "izoh")},
+                    "jami": {"type": "integer"}, "shubha": {"type": "boolean"},
                     "mahsulotlar": {"type": "array", "items": {
-                        "type": "object", "additionalProperties": False, "required": ["nomi", "miqdor"],
-                        "properties": {"nomi": {"type": "string"}, "miqdor": {"type": "string"}}}},
+                        "type": "object", "additionalProperties": False, "required": ["nomi", "miqdor", "narx", "soni"],
+                        "properties": {"nomi": {"type": "string"}, "miqdor": {"type": "string"},
+                                       "narx": {"type": "integer"}, "soni": {"type": "number"}}}},
                 },
             },
         },
     },
 }
+
+TAHRIR_SXEMA = {"name": "tahrir", "strict": True, "schema": {
+    "type": "object", "additionalProperties": False, "required": ["tushunarli", "zakaz", "narxlar"], "properties": {
+        "tushunarli": {"type": "boolean"}, "zakaz": ZAKAZ_SXEMA["schema"]["properties"]["zakaz"],
+        "narxlar": {"type": "array", "items": {
+            "type": "object", "additionalProperties": False, "required": ["nomi", "narx"],
+            "properties": {"nomi": {"type": "string"}, "narx": {"type": "integer"}}}}}}}
 
 BOR_SXEMA = {"name": "bormi", "strict": True, "schema": {
     "type": "object", "additionalProperties": False, "required": ["raqam"], "properties": {"raqam": {"type": "integer"}}}}
@@ -121,6 +130,13 @@ Aytilmagan maydon bo'sh qator bo'lsin.
 - yetkazish: juda qisqa, "24.12 09:00" ko'rinishida; soat aytilmasa faqat sana. "ertaga" kabi so'zni sanaga aylantiring.
   Soat 00:00-05:00 da "ertaga" noaniq: "24.12 (ertaga dedi)" deb yozing. Filiallarga vaqt har xil bo'lsa: "24.12 09:00 Yunusobod, 12:00 Sergeli".
 
+- mahsulotning narx va soni maydoni, jami, shubha faqat sotuv guruhi uchun, ularni mijozga aytmang:
+  narx: 1 kg yoki 1 dona narxi so'mda. Avval kartadagi "narxlar", u yerda bo'lmasa narxlar ro'yxati. Aniq mos mahsulot topilmasa 0.
+  soni: narx birligidagi umumiy miqdor ("8 ta, 30 kg dan" = 240). Kg narxli mahsulot faqat donada aytilsa yoki noaniq bo'lsa 0.
+  jami: mijoz yoki menejer umumiy summani o'zi aytgan bo'lsagina, bo'lmasa 0. Mahsulot o'zgarsa yana 0.
+  shubha: biror narsani taxmin qilgan yoki kartadan to'ldirgan bo'lsangiz, yoki mijoz gapini boshqacha tushunish mumkin bo'lsa true.
+- "Menejer tuzatishlari" berilgan bo'lsa, "Joriy zakaz"da ular hisobga olingan: mijoz o'zi qayta o'zgartirmasa, ularni qaytarib yubormang.
+
 filiallar: suhbatda mijoz yuborgan "Lokatsiya: ...?q=" nuqtasi aynan qaysi filialiniki ekani aytilgan bo'lsa ("bu Ibn Sino"), filial nomi va
   "kenglik,uzunlik"ni linkdan aynan ko'chirib yozing. Aytilmagan bo'lsa bo'sh ro'yxat.
 
@@ -143,6 +159,17 @@ javob: mijozga 1-3 gapli xushmuomala javob, mijoz yozgan til va yozuvda (o'zbek 
   ularga menejer o'zi javob beradi."""
 
 
+TAHRIR_QOIDA = """Halol Meat House sotuv menejeri guruhdagi mijoz zakaziga tuzatish yozdi. Joriy zakazga shu tuzatishni kiritib, zakazni to'liq qaytaring.
+Menejer aytmagan narsaga tegmang: nomlar, miqdorlar va boshqa maydonlar o'z holicha qolsin.
+- yetkazish: "24.12 09:00" ko'rinishida, "ertaga" kabi so'zni sanaga aylantiring.
+- narx: 1 kg yoki 1 dona narxi so'mda. Menejer aytgani, bo'lmasa kartadagi "narxlar", bo'lmasa narxlar ro'yxati; topilmasa 0. "98 ming" = 98000.
+- soni: narx birligidagi umumiy miqdor ("8 ta, 30 kg dan" = 240), noaniq bo'lsa 0.
+- jami: menejer umumiy summani o'zi aytsa shu son. Aytmasa: mahsulot yoki narx o'zgargan bo'lsa 0, o'zgarmasa avvalgisi.
+- shubha: false.
+narxlar: faqat menejer shu tuzatishda o'zi aytgan 1 kg yoki 1 dona narxlari, bo'lmasa bo'sh ro'yxat.
+tushunarli: gap zakazga tuzatish bo'lmasa yoki nimani o'zgartirish noaniq bo'lsa false."""
+
+
 def hozir():
     return datetime.now(TZ)
 
@@ -151,8 +178,20 @@ def yangimi(ch):
     return bool(ch.get("yangi_mijoz")) and ch.get("zakaz_soni", 0) <= 1
 
 
-def zakaz_matni(ch, sarlavha="", qayta=False):
-    """Guruhdagi zakaz: iloji boricha qisqa, bo'sh maydon yozilmaydi. qayta: qayta tashlanganda asl vaqti ham yoziladi."""
+def jami_matni(z, karta):
+    """Jami narx. Mijozning kelishilgan narxi bilinmasa, ro'yxat narxida taxminan."""
+    if z.get("jami"):
+        return f"{z['jami']:,} so'm".replace(",", " ")
+    m = z["mahsulotlar"]
+    if not m or not all(x.get("narx") and x.get("soni") for x in m):
+        return "menejer yozadi"
+    kelishilgan = {sodda(n) for n in karta.get("narxlar", {})}
+    jami = f"{round(sum(x['narx'] * x['soni'] for x in m)):,} so'm".replace(",", " ")
+    return jami if all(sodda(x["nomi"]) in kelishilgan for x in m) else f"~{jami} (ro'yxat narxida)"
+
+
+def zakaz_matni(ch, sarlavha=""):
+    """Guruhdagi zakaz: iloji boricha qisqa."""
     z, k, yangi = ch["zakaz"], ch.get("karta") or {}, yangimi(ch)
     nomi = z["mijoz"] or k.get("nomi")
     manzil, tel = z["manzil"] or k.get("manzil", ""), z["telefon"] or k.get("telefon", "")
@@ -163,13 +202,15 @@ def zakaz_matni(ch, sarlavha="", qayta=False):
     aloqa = f" (@{ch['username']})" if ch.get("username") and not tel else ""
     q = [f"🤖 {sarlavha}{nomi or ch['ism']}{aloqa}" + (" 🆕 yangi mijoz" if yangi else "")]
     q += [f"{m['nomi']} - {m['miqdor'] or '?'}" for m in z["mahsulotlar"]]
-    q += [f"{belgi} {x}" for belgi, x in (("🕘", z["yetkazish"]), ("📍", manzil), ("📞", tel), ("💰", z["tolov"]), ("📝", z["izoh"])) if x]
-    if qayta:
-        q.append("🕐 Yozilgan: " + datetime.fromisoformat(ch["zakaz_vaqt"]).strftime("%d.%m %H:%M"))
+    q += ["🛒 Berildi: " + datetime.fromisoformat(ch["zakaz_vaqt"]).strftime("%d.%m %H:%M"),
+          "🚚 Yetkazish: " + (z["yetkazish"] or "aytilmagan"), "💰 Jami: " + jami_matni(z, k)]
+    q += [f"{belgi} {x}" for belgi, x in (("💳", z["tolov"]), ("📍", manzil), ("📞", tel), ("📝", z["izoh"])) if x]
     if yoq:
         q.append("⚠️ Aniqlang: " + ", ".join(yoq))
-        if ch.get("asl"):  # noaniq joyi bo'lsagina mijozning o'z gapi kerak
-            q.append("💬 " + ch["asl"][-300:])
+    if (yoq or z.get("shubha")) and ch.get("asl"):  # noaniq joyi bo'lsagina mijozning o'z gapi kerak
+        q.append("💬 Mijoz: " + ch["asl"][-300:])
+    if ch.get("tahrirlar"):
+        q.append(f"✏️ {ch['tahrirlar'][-1]['ism']} tahrirladi")
     return "\n".join(q)[:4000]
 
 
@@ -246,7 +287,8 @@ class Lichka:
         self.d.setdefault("kuzatuv", {})
         self.d.setdefault("saboqlar", [])
         self.d.setdefault("guruh_matn", [])
-        self.kechikkan = {}
+        self.d.setdefault("tahrir", {})
+        self.kechikkan, self.tahrirda = {}, set()
         if os.environ.get("XOTAM_ID"):
             self.d.setdefault("xotam", int(os.environ["XOTAM_ID"]))
         for x in os.environ.get("MENEJER_ID", "").replace(",", " ").split():
@@ -303,6 +345,11 @@ class Lichka:
                 return
             await self.guruh_xabari(m, c, bool(u.edited_message))
         elif m and m.chat.id == self.guruh_id:
+            if u.message and m.reply_to_message and str(m.reply_to_message.message_id) in self.d["tahrir"]:
+                x = asyncio.create_task(self.tahrirla(m, c.bot))
+                self.tahrirda.add(x)
+                x.add_done_callback(self.tahrirda.discard)
+                raise ApplicationHandlerStop
             if self.guruh_eslab(m) and u.message:
                 await self.menejer_zakazi(m, c.bot)
             return
@@ -510,7 +557,9 @@ class Lichka:
         turi = "yangi" if ch.get("yangi_mijoz") and ch.get("zakaz_soni", 0) <= (1 if joriy else 0) else "doimiy"
         savol = (f"Mijoz turi: {turi}\nHozir: {hozir():%Y-%m-%d %H:%M}\nHozirgi e'lon: {self.d.get('yangilik') or 'yoq'}\nJoriy zakaz: "
                  f"{json.dumps(joriy, ensure_ascii=False) if joriy else 'yoq'}\nMijoz kartasi: "
-                 f"{json.dumps(ch.get('karta') or {}, ensure_ascii=False)}\n\nSuhbat:\n{suhbat}")
+                 f"{json.dumps(ch.get('karta') or {}, ensure_ascii=False)}"
+                 + (f"\nMenejer tuzatishlari: {'; '.join(x['matn'] for x in ch['tahrirlar'])}" if joriy and ch.get("tahrirlar") else "") +
+                 f"\n\nSuhbat:\n{suhbat}")
         return await self.sora(qoida, savol, ZAKAZ_SXEMA, rasmlar), joriy
 
     async def sora(self, qoida, savol, sxema, rasmlar=()):
@@ -549,7 +598,7 @@ class Lichka:
                 if kalit:
                     # Bitta zakazda ikkita tugma turmasin: tasdiqlar menejer yozganiga ko'chadi.
                     t = self.d["tasdiq"].pop(str(eski), {})
-                    self.d["tasdiq"][str(x["tugma"])].update({k: v for k, v in t.items() if k not in ("kalit", "joy")})
+                    self.d["tasdiq"][str(x["tugma"])].update({k: v for k, v in t.items() if k not in ("kalit", "joy", "tahrir")})
                     self.d["chatlar"][kalit]["guruh_msg"] = x["tugma"]
                     self.saqla()
                     if any(k in t for k in ROLLAR):
@@ -588,8 +637,8 @@ class Lichka:
             except BadRequest as e:
                 if "not found" not in str(e).lower():
                     continue  # xabar joyida
-                t = {**self.d["tasdiq"].get(str(eski), {"rollar": YANGI_ROLLAR}), "kalit": kalit, "joy": self.joy(ch)}
-                x = await self.guruhga_yoz(c.bot, ch, zakaz_matni(ch, qayta=True), reply_markup=self.tugma(eski, joy=t["joy"]), disable_notification=True)
+                t = {**self.d["tasdiq"].get(str(eski), {"rollar": YANGI_ROLLAR}), "kalit": kalit, "joy": self.joy(ch), "tahrir": True}
+                x = await self.guruhga_yoz(c.bot, ch, zakaz_matni(ch), reply_markup=self.tugma(eski, joy=t["joy"], tahrir=True), disable_notification=True)
                 self.d["tasdiq"].pop(str(eski), None)
                 self.d["tasdiq"][str(x.message_id)] = t
                 ch["guruh_msg"], n = x.message_id, n + 1
@@ -695,7 +744,7 @@ class Lichka:
         if holat == "yangi_zakaz" and n["zakaz"]["mahsulotlar"]:
             if ch.get("kechik") and ch["zakaz"]:
                 await self.kechikkanni_tashla(kalit, ch, bot)  # ikkinchi zakaz birinchisini bosib ketmasin
-            ch.update(zakaz=n["zakaz"], zakaz_vaqt=hozir().isoformat(), guruh_msg=None,
+            ch.update(zakaz=n["zakaz"], zakaz_vaqt=hozir().isoformat(), guruh_msg=None, tahrirlar=[],
                       asl=self.oxirgi_matn(ch), zakaz_soni=ch.get("zakaz_soni", 0) + 1)
             if KECHIK_SOAT[0] <= hozir().hour < KECHIK_SOAT[1]:
                 self.kechiktir(kalit, ch, bot)
@@ -862,7 +911,7 @@ class Lichka:
         return True
 
     # ---- guruh ----
-    def tugma(self, msg_id=None, joy=None):
+    def tugma(self, msg_id=None, joy=None, tahrir=False):
         """Xarita qatori va tasdiq qatori: sotuv menejeri tasdiqlaydi yoki otkaz qiladi."""
         t = self.d["tasdiq"].get(str(msg_id), {"rollar": YANGI_ROLLAR})
         qator = xarita_tugmalari(joy or t.get("joy"))
@@ -877,6 +926,8 @@ class Lichka:
             else:
                 qator.append([InlineKeyboardButton("✅ Tasdiq" if yakka else f"✅ {nom}: tasdiq", callback_data=f"lt:{rol}:ha"),
                               InlineKeyboardButton("❌ Otkaz", callback_data=f"lt:{rol}:yoq")])
+        if tahrir or t.get("tahrir"):
+            qator.append([InlineKeyboardButton("✏️ Tahrirlash", callback_data="lq")])
         return InlineKeyboardMarkup(qator)
 
     async def guruhga(self, kalit, ch, bot, ozgardi=False):
@@ -935,10 +986,10 @@ class Lichka:
         if eski:
             t["eskirgan"] = True
         m = await self.guruhga_yoz(bot, ch, zakaz_matni(ch, "✏️ O'ZGARDI: " if ozgardi else ""),
-                                   reply_markup=self.tugma(joy=self.joy(ch)), reply_to_message_id=eski,
+                                   reply_markup=self.tugma(joy=self.joy(ch), tahrir=True), reply_to_message_id=eski,
                                    allow_sending_without_reply=True)
         ch["guruh_msg"] = m.message_id
-        self.d["tasdiq"][str(m.message_id)] = {"kalit": kalit, "joy": self.joy(ch), "rollar": YANGI_ROLLAR}
+        self.d["tasdiq"][str(m.message_id)] = {"kalit": kalit, "joy": self.joy(ch), "rollar": YANGI_ROLLAR, "tahrir": True}
         for x in list(self.d["tasdiq"])[:-1000]:
             del self.d["tasdiq"][x]
         self.saqla()
@@ -988,6 +1039,86 @@ class Lichka:
                                    "Mijozga sababini menejer yozsin.", message_thread_id=q.message.message_thread_id, reply_to_message_id=q.message.message_id,
                                    allow_sending_without_reply=True)
 
+    # ---- menejer zakazni tahrirlashi ----
+    def menejermi(self, uid):
+        return uid == self.admin_id or uid in self.d["menejerlar"]
+
+    async def tahrir_sora(self, u, c):
+        """✏️ tugmasi: bot nima o'zgarishini so'raydi, menejer o'sha xabarga oddiy gap bilan javob yozadi."""
+        q, i = u.callback_query, u.callback_query.message.message_id
+        t = self.d["tasdiq"].get(str(i))
+        ch = self.d["chatlar"].get(t["kalit"]) if t else None
+        if q.message.chat.id != self.guruh_id:
+            return await q.answer("Bu tugma guruhda ishlaydi")
+        if not self.menejermi(q.from_user.id):
+            return await q.answer("Zakazni faqat menejerlar tahrirlaydi", show_alert=True)
+        if not ch or not ch.get("zakaz") or t.get("eskirgan") or ch.get("guruh_msg") != i:
+            return await q.answer("Bu zakaz eskirgan, pastdagi yangisini tahrirlang", show_alert=True)
+        await q.answer()
+        nom = ch["zakaz"]["mijoz"] or (ch.get("karta") or {}).get("nomi") or ch["ism"]
+        x = await c.bot.send_message(
+            self.guruh_id, f'✏️ <a href="tg://user?id={q.from_user.id}">{html.escape(q.from_user.first_name)}</a>, '
+            f"{html.escape(nom)} zakazida nima o'zgarsin? Shu xabarga javob qilib yozing.\nMasalan: donar 30 kg, narxi 98 ming, ertaga 10:00",
+            parse_mode="HTML", reply_markup=ForceReply(selective=True), message_thread_id=q.message.message_thread_id,
+            reply_to_message_id=i, allow_sending_without_reply=True, disable_notification=True)
+        self.d["tahrir"][str(x.message_id)] = {"kalit": t["kalit"], "msg": i}
+        for k in list(self.d["tahrir"])[:-100]:
+            del self.d["tahrir"][k]
+        self.saqla()
+
+    async def tahrirla(self, m, bot):
+        try:
+            javob = await self._tahrirla(m, bot)
+        except Exception:
+            log.exception("Zakaz tahrirlanmadi")
+            javob = "⚠️ Tahrirlab bo'lmadi, birozdan keyin qayta yozing"
+        await m.reply_text(javob, disable_notification=True)
+
+    async def _tahrirla(self, m, bot):
+        savol_id, matn = str(m.reply_to_message.message_id), KARTA_RAQAMI.sub("[karta raqami]", m.text or m.caption or "").strip()[:1500]
+        x = self.d["tahrir"].get(savol_id)
+        # Guruh nomidan yozadigan admin ham menejer.
+        if not self.menejermi(m.from_user.id) and not (m.sender_chat and m.sender_chat.id == self.guruh_id):
+            return "Zakazni faqat menejerlar tahrirlaydi"
+        if not matn:
+            return "O'zgarishni matn bilan yozing"
+        if not x:
+            return "Bu tahrir yopilgan, ✏️ tugmasini qayta bosing"
+        async with self.qulf.setdefault(x["kalit"], asyncio.Lock()):
+            ch, t = self.d["chatlar"][x["kalit"]], self.d["tasdiq"].get(str(x["msg"]), {})
+            if not ch.get("zakaz") or ch.get("guruh_msg") != x["msg"] or t.get("eskirgan"):
+                return "Bu zakaz o'zgargan, pastdagi yangisini tahrirlang"
+            n = await self.sora(TAHRIR_QOIDA + "\n\nNarxlar:\n" + self.malumot, f"Hozir: {hozir():%Y-%m-%d %H:%M}\nJoriy zakaz: "
+                                f"{json.dumps(ch['zakaz'], ensure_ascii=False)}\nMijoz kartasi: {json.dumps(ch.get('karta') or {}, ensure_ascii=False)}"
+                                f"\n\nMenejer tuzatishi: {matn}", TAHRIR_SXEMA)
+            if not n["tushunarli"] or not n["zakaz"]["mahsulotlar"]:
+                return "Tushunmadim. Shu savolga qayta javob yozing, masalan: donar 30 kg"
+            ch["zakaz"] = n["zakaz"]
+            ch["tahrirlar"] = (ch.get("tahrirlar") or [])[-4:] + [{"ism": m.from_user.first_name, "matn": matn}]
+            self.narx_saqla(x["kalit"], ch, n["narxlar"])
+            t["joy"] = self.joy(ch)
+            self.saqla()
+            try:
+                await bot.edit_message_text(zakaz_matni(ch), chat_id=self.guruh_id, message_id=x["msg"], reply_markup=self.tugma(x["msg"]))
+            except BadRequest as e:
+                if "not modified" not in str(e).lower():
+                    raise
+            self.d["tahrir"].pop(savol_id, None)
+            self.saqla()
+        try:
+            await bot.delete_message(self.guruh_id, int(savol_id))
+        except TelegramError as e:
+            log.warning("Tahrir savoli o'chmadi: %s", e)
+        return "✅ Zakaz tahrirlandi" + (". Mijozga tasdiq ketgan, o'zgarishni unga lichkada yozing" if t.get("xabar_ketdi") else "")
+
+    def narx_saqla(self, kalit, ch, narxlar):
+        """Menejer aytgan narx shu mijozning keyingi zakazlarida ham ishlatiladi."""
+        for k in (ch.setdefault("karta", {}), self.d.setdefault("kartalar", {}).setdefault(kalit.split(":")[1], {})):
+            for x in narxlar:
+                if x["narx"] > 0:
+                    f = k.setdefault("narxlar", {})
+                    f[next((y for y in f if sodda(y) == sodda(x["nomi"])), x["nomi"])] = x["narx"]
+
     async def tugma_qoy(self, u, c):
         """/tugma: qo'lda yozilgan zakazga reply qilinsa, bot uni tasdiq tugmalari bilan qayta tashlaydi."""
         m = u.effective_message
@@ -1016,8 +1147,8 @@ class Lichka:
         if not ch or not ch["zakaz"]:
             return await m.reply_text("Bot tashlagan zakazga reply qilib yozing: /qayta")
         eski = ch["guruh_msg"]
-        t = {**self.d["tasdiq"].get(str(eski), {"rollar": YANGI_ROLLAR}), "kalit": kalit, "joy": self.joy(ch)}
-        x = await self.guruhga_yoz(c.bot, ch, zakaz_matni(ch, qayta=True), reply_markup=self.tugma(eski, joy=t["joy"]))
+        t = {**self.d["tasdiq"].get(str(eski), {"rollar": YANGI_ROLLAR}), "kalit": kalit, "joy": self.joy(ch), "tahrir": True}
+        x = await self.guruhga_yoz(c.bot, ch, zakaz_matni(ch), reply_markup=self.tugma(eski, joy=t["joy"], tahrir=True))
         self.d["tasdiq"].pop(str(eski), None)
         self.d["tasdiq"][str(x.message_id)] = t
         ch["guruh_msg"] = x.message_id
@@ -1176,6 +1307,7 @@ class Lichka:
         app.add_handler(TypeHandler(Update, self.update), group=-1)
         app.add_handler(MessageHandler(filters.Document.FileExtension("json") & filters.UpdateType.MESSAGE, self.kartalar))
         app.add_handler(CallbackQueryHandler(self.tasdiq, pattern="^lt:"))
+        app.add_handler(CallbackQueryHandler(self.tahrir_sora, pattern="^lq$"))
         app.add_handler(CallbackQueryHandler(self.ruxsat, pattern="^lega:"))
         app.add_handler(CallbackQueryHandler(self.guruh_ruxsati, pattern="^lguruh:"))
         for nom, f in (("id", self.guruh_id_ayt), ("mijoz", self.mijoz_kartasi), ("jim", self.jim), ("elon", self.yangilik), ("sinov", self.sinov), ("yonalt", self.yonalt), ("tugma", self.tugma_qoy), ("qayta", self.qayta), ("tikla", self.tikla), ("xotam", self.lavozim), ("menejer", self.lavozim),
