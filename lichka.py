@@ -108,6 +108,8 @@ holat:
   Bitta xabarda zakaz ham bo'lsa, zakaz holatini tanlang va shikoyatni izohga yozing
 - savol: mijozga sotuv bo'limi javob berishi kerak bo'lgan savol ("zakazim qachon keladi", "bugun yetkazasizlarmi", "bormi"),
   siz esa aniq javobni bilmaysiz. U guruhga chiqadi. Javobda savolini sotuv bo'limiga yetkazganingizni ayting.
+  Zakazsiz narx so'ralsa va javobingizda narxni menejer aytadi desangiz ham "savol". Umuman, javobda menejer yozadi yoki
+  javob beradi deb va'da qilsangiz, holat zakaz_emas bo'lmasin: aks holda menejerlar bundan xabarsiz qoladi.
 - zakaz_emas: salom, to'lov, qarz, shaxsiy gap, siz o'zingiz javob bera oladigan savol yoki boshqa narsa. Narx so'rash zakaz emas.
 Guruhda bir nechta mijoz xodimi yozishi mumkin, har xil filialga so'ralsa, filialni mahsulot nomida yozing.
 Rasmda zakaz ro'yxati bo'lsa, undan o'qing. Chek, to'lov, yuk yoki lokatsiya rasmi zakaz emas.
