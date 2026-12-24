@@ -40,7 +40,7 @@ ZAKAZ_SXEMA = {
     "name": "lichka", "strict": True,
     "schema": {
         "type": "object", "additionalProperties": False,
-        "required": ["holat", "mazmun", "mijoz_gapi", "javob", "ovozli_javob", "cheklar", "zakaz", "filiallar"],
+        "required": ["holat", "mazmun", "mijoz_gapi", "muammo_turi", "javob", "ovozli_javob", "cheklar", "zakaz", "filiallar"],
         "properties": {
             "filiallar": {"type": "array", "items": {
                 "type": "object", "additionalProperties": False, "required": ["nomi", "nuqta"],
@@ -48,6 +48,7 @@ ZAKAZ_SXEMA = {
             "holat": {"type": "string", "enum": ["yangi_zakaz", "zakaz_ozgardi", "zakaz_bekor", "shikoyat", "savol", "zakaz_emas"]},
             "mazmun": {"type": "string"},
             "mijoz_gapi": {"type": "string"},
+            "muammo_turi": {"type": "array", "items": {"type": "string", "enum": ["mahsulot", "yetkazish"]}},
             "javob": {"type": "string"},
             "ovozli_javob": {"type": "string"},
             "cheklar": {"type": "array", "items": {
@@ -143,6 +144,9 @@ mazmun: faqat shikoyat va savolda. Sotuvchi suhbatni ochmasdan darrov tushunadig
   "Shashliklar har xil o'lchamda kelyapti". Taxmin va xulosa qo'shmang. Boshqa holatda bo'sh qator.
 mijoz_gapi: faqat shikoyat va savolda. Mijozning shu masalaga oid o'z gaplari, uning so'zi va yozuvida, bitta matn qilib. So'zini almashtirmang va qo'shmang,
   faqat aniq imlo xatosini va tinish belgisini tuzating. Salom, chek, lokatsiya, "[stiker]" kabi belgilar va masalaga aloqasi yo'q gaplarni tashlab keting.
+muammo_turi: faqat shikoyatda, boshqa holatda bo'sh ro'yxat.
+  "mahsulot": sifati, ta'mi, hidi, o'lchami, tarkibi, pishgani, qadog'i. "yetkazish": kech keldi, kelmadi, manzil adashdi, haydovchi, yo'lda erib yoki buzilib kelgani.
+  Mahsulot kam yoki boshqasi kelgan bo'lsa ikkalasi. Ikkalasiga ham kirmasa (narx, hisob-kitob, muomala) bo'sh.
 Guruhda bir nechta mijoz xodimi yozishi mumkin, har xil filialga so'ralsa, filialni mahsulot nomida yozing.
 Rasmda zakaz ro'yxati bo'lsa, undan o'qing. Chek, to'lov, yuk yoki lokatsiya rasmi zakaz emas.
 Doimiy mijozlar juda qisqa yozadi: "ertaga 5 kg 70/30" ham to'liq zakaz.
@@ -331,6 +335,9 @@ class Lichka:
         self.ai = ai or (AsyncOpenAI(api_key=openai_key, timeout=60, max_retries=3) if openai_key else None)
         self.topshiriq_id = int(os.environ.get("TOPSHIRIQ_ID") or 0)  # sotuvchilar guruhi: topshiriq va mijoz savollari
         self.muammo_id = int(os.environ.get("MUAMMO_ID") or 0)  # sotuv guruhidagi "Muammolar" mavzusi: shikoyatlar
+        # Shikoyatda belgilanadigan odamlar. MUAMMO_MASUL="mahsulot=1:Ali;yetkazish=2:Vali,3:Gani"
+        self.masul = {tur.strip(): [x.strip().split(":", 1) for x in odamlar.split(",") if ":" in x]
+                      for tur, _, odamlar in (q.partition("=") for q in os.environ.get("MUAMMO_MASUL", "").split(";") if "=" in q)}
         self.xarajat_id = int(os.environ.get("XARAJAT_ID") or 0)  # cheklar tushadigan guruh
         # SOTUVCHILAR="123:Ali,456:Vali"
         self.sotuvchilar = dict(x.strip().split(":", 1) for x in os.environ.get("SOTUVCHILAR", "").split(",") if ":" in x)
@@ -899,7 +906,8 @@ class Lichka:
             self.d["tasdiq"].get(str(ch.get("guruh_msg")), {})["eskirgan"] = True
         elif holat == "shikoyat":
             chek_raqami = {x["raqam"] for x in n.get("cheklar") or []}
-            await self.shikoyatga(bot, ch, self.murojaat("❗ Muammo", ch, n), [f for i, f in enumerate(asllar, 1) if i not in chek_raqami])
+            await self.shikoyatga(bot, ch, self.murojaat("❗ Muammo", ch, n), [f for i, f in enumerate(asllar, 1) if i not in chek_raqami],
+                                  n.get("muammo_turi") or [])
         elif holat == "savol" and not self.menejer_yozyapti(ch):
             await self.sotuvga(bot, ch, self.murojaat("❓ Savol", ch, n))
         await self.joy_yangila(ch, bot)
@@ -997,9 +1005,11 @@ class Lichka:
         for x in ishlar[:10]:
             await self.topshiriq_ber(c.bot, self.topshiriq_id, x["ish"].strip(), x["kimga"] if x["kimga"] in self.sotuvchilar else "", x["muddat"].strip())
 
-    async def topshiriq_ber(self, bot, chat, ish, kimga="", muddat="", mavzu=None):
+    async def topshiriq_ber(self, bot, chat, ish, kimga="", muddat="", mavzu=None, belgila=None):
         kim = f'<a href="tg://user?id={kimga}">{html.escape(self.sotuvchilar[kimga])}</a>: ' if kimga else ""
         matn = ("" if ish[:1] in "❗❓" else "📌 ") + kim + html.escape(ish[:3500]) + (f"\n⏰ {html.escape(muddat)}" if muddat else "")
+        if belgila:
+            matn += "\n\n👉 " + ", ".join(f'<a href="tg://user?id={i}">{html.escape(nom)}</a>' for i, nom in belgila.items())
         y = await bot.send_message(chat, matn, parse_mode="HTML", message_thread_id=mavzu,
                                    reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("✅ Bajarildi", callback_data="ltop")]]))
         self.d["topshiriqlar"][f"{chat}:{y.message_id}"] = {"html": matn, "ish": ish[:200], "kimga": kimga, "muddat": muddat, "vaqt": hozir().isoformat()}
@@ -1037,14 +1047,14 @@ class Lichka:
         q = [sarlavha, "", f"Mijoz: {nomi}"] + ([f"{sarlavha.split()[-1]}: {mazmun}"] if mazmun else []) + [f"Mijoz xabari: “{gap}”"]
         return "\n".join(q)[:3500]
 
-    async def shikoyatga(self, bot, ch, matn, fayllar=()):
+    async def shikoyatga(self, bot, ch, matn, fayllar=(), turlar=()):
         """Shikoyat rasmlari bilan "Muammolar" mavzusiga tushadi. /guruh pauzasi bunga tegishli emas."""
         if not self.muammo_id:
             return await self.sotuvga(bot, ch, matn)
         sinov = ch["chat_id"] in self.d["sinov_mijoz"]
         chat, mavzu = (self.admin_id, None) if sinov else (self.guruh_id, self.muammo_id)
         try:
-            y = await self.topshiriq_ber(bot, chat, matn, mavzu=mavzu)
+            y = await self.topshiriq_ber(bot, chat, matn, mavzu=mavzu, belgila=dict(x for t in turlar for x in self.masul.get(t, [])))
         except TelegramError:
             log.exception("Shikoyat Muammolar bo'limiga ketmadi")
             return await self.sotuvga(bot, ch, matn)
