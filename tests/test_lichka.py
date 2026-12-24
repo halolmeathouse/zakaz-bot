@@ -897,3 +897,22 @@ def test_oldingi_zakaz_aiga_boradi(s):
         assert "Achchiq strips" in savollar[2].split("Oldingi zakaz: ")[1]
         assert ch["oldingi"]["mahsulotlar"][0]["nomi"] == "Donar 50/50"
     yur(f)
+
+
+def test_andozali_mijoz_pauzada_ham_guruhga(s):
+    async def f():
+        s.l.d["pauza"], s.l.d["mavzular"] = True, {"tarmoq": 77}
+        ch = dict(chat_id=-7, conn=None, ism="Tarmoq", guruh=True, tarix=[], asl="Minor 2 karobka", zakaz_vaqt="2026-12-24T16:07:00+05:00",
+                  karta=dict(nomi="Tarmoq", guruhga=True, narxsiz=True, odatiy_vaqt="09:00-11:30", filiallar={"Minor": [41.3, 69.2], "Xadra": [41.4, 69.3]},
+                             andoza={"Minor": "Tarmoq-4 Minor filiali\n@minor", "Xadra": "Tarmoq-1 Xadra"}),
+                  zakaz=z(mijoz="Tarmoq Minor", yetkazish="25.12 09:00-11:30", mahsulotlar=[{"nomi": "Tovuq donar", "miqdor": "2 ta karobka"}]))
+        s.l.d["chatlar"]["g:-7:60"] = ch
+        await s.l._guruhga("g:-7:60", ch, s.bot, False)
+        a = guruh(s)[0]
+        assert a.args[1] == "25.12\nTarmoq-4 Minor filiali\n@minor\nTovuq donar 2 ta karobka" and a.kwargs["message_thread_id"] == 77
+        tugmalar = a.kwargs["reply_markup"].inline_keyboard
+        assert len(tugmalar) == 1 and [x.text for x in tugmalar[0]] == ["🧭 Yandex Navigator"] and "41.3,69.2" in tugmalar[0][0].url
+        ch["zakaz"]["yetkazish"] = "26.12 15:00"
+        assert L.zakaz_matni(ch).startswith("26.12 15:00\n")
+        assert s.l.chiqish({"karta": {}}) == ADMIN  # boshqalar pauzada
+    yur(f)
