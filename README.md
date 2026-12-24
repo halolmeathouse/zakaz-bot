@@ -21,7 +21,7 @@ Halol Meat House zakaz boti:
 2. Botni mijoz guruhiga qo'shing (privacy o'zgarishidan oldin qo'shilgan bo'lsa, chiqarib qayta qo'shing).
 3. Adminga kelgan "✅ Ha" tugmasini bosing. Ruxsatsiz guruhlardagi xabarlarga bot tegmaydi.
 
-Sotuv guruhi a'zolari xodim hisoblanadi, qolganlar mijoz. Mijoz guruhida bot faqat zakazga javob yozadi.
+Sotuv guruhi a'zolari xodim hisoblanadi, qolganlar mijoz. Har filial xodimining zakazi alohida yuritiladi. Mijoz guruhida bot jim turadi; `/guruhjavob` (admin, botning o'ziga) zakazga javob yozishni yoqadi.
 
 ## Buyruqlar
 - `/mijoz Do'kon nomi; manzil; telefon; doimiy izoh`: guruhda bot zakaziga reply qilib yoziladi. Bot mijozni eslab qoladi. Izoh masalan: `turini aytmasa, donar 30/70`.

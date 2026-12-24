@@ -511,7 +511,17 @@ class Lichka:
             return
         if not (m.text or m.caption or m.voice or m.audio or m.video_note or m.video or m.contact or m.location or m.photo or m.document):
             return  # kim qo'shildi, stiker va h.k.
-        await self.yoz(f"g:{m.chat.id}", m, c, tahrir, await self.xodimmi(m.from_user.id, c.bot),
+        # Bir guruhda har filial xodimi o'z zakazini yozadi: suhbat va zakaz har kishiga alohida yuritiladi, karta esa guruhga bitta.
+        egadan, uid = await self.xodimmi(m.from_user.id, c.bot), m.from_user.id
+        if egadan:
+            shu = {k: ch for k, ch in self.d["chatlar"].items() if k.startswith(f"g:{m.chat.id}:")}
+            javobi = m.reply_to_message and m.reply_to_message.from_user and f"g:{m.chat.id}:{m.reply_to_message.from_user.id}"
+            kalit = javobi if javobi in shu else max(shu, key=lambda k: shu[k]["tarix"][-1]["vaqt"] if shu[k]["tarix"] else "", default=None)
+            if not kalit:
+                return  # hali hech bir mijoz yozmagan
+        else:
+            kalit = f"g:{m.chat.id}:{uid}"
+        await self.yoz(kalit, m, c, tahrir, egadan,
                        conn=None, ism=m.chat.title, username=None, guruh=True, mavzu=m.message_thread_id if m.is_topic_message else None)
 
     async def xabar(self, m, c, tahrir=False):
@@ -1241,6 +1251,8 @@ class Lichka:
         return True
 
     async def javob(self, ch, matn, bot, kuzatsin=True, ovoz=""):
+        if ch.get("guruh") and not self.d.get("guruh_javob"):
+            return False  # mijozlar guruhida bot jim, faqat zakazni oladi
         savol = self.oxirgi_matn(ch)
         try:
             if not await self.ovozli_yubor(ch, matn, ovoz, bot):
@@ -1288,7 +1300,7 @@ class Lichka:
         yangi = ch.get("lokatsiya") and ch.get("lokatsiya_vaqt") and \
             hozir() - datetime.fromisoformat(ch["lokatsiya_vaqt"]) < ZAKAZ_ESKIRISHI
         if k.get("filiallar"):
-            matn = sodda(" ".join([z["manzil"], z["izoh"], *(x["nomi"] for x in z["mahsulotlar"])]))
+            matn = sodda(" ".join([z["mijoz"], z["manzil"], z["izoh"], *(x["nomi"] for x in z["mahsulotlar"])]))
             topildi = [[n, p] for n, p in k["filiallar"].items() if sodda(n) in matn]
             if topildi:
                 if yangi and ch["lokatsiya"] not in [p for _, p in topildi]:
@@ -1682,6 +1694,15 @@ class Lichka:
         self.saqla()
         await m.reply_text("🔇 Bu mijozga endi javob yozmayman" if ch["jim"] else "🔊 Bu mijozga yana javob yozaman")
 
+    async def guruh_javobi(self, u, c):
+        """/guruhjavob: mijozlar guruhlarida bot zakazga javob ham yozsin. Qayta yozilsa, yana jim o'qiydi. Faqat admin."""
+        m = u.effective_message
+        if m.chat.id != self.admin_id:
+            return
+        self.d["guruh_javob"] = not self.d.get("guruh_javob")
+        self.saqla()
+        await m.reply_text("🔊 Mijozlar guruhlarida zakazga javob yozaman" if self.d["guruh_javob"] else "🔇 Mijozlar guruhlarida jim turaman, faqat zakazni olaman")
+
     async def yangilik(self, u, c):
         """/elon matn: bot mijozlarga javobda hisobga oladigan e'lon (masalan, bayram kunlari)."""
         m = u.effective_message
@@ -1728,6 +1749,6 @@ class Lichka:
         app.add_handler(CallbackQueryHandler(self.chek_tushdi, pattern="^lchek$"))
         app.add_handler(CallbackQueryHandler(self.topshiriq_bajarildi, pattern="^ltop$"))
         app.add_handler(CallbackQueryHandler(self.guruh_ruxsati, pattern="^lguruh:"))
-        for nom, f in (("id", self.guruh_id_ayt), ("mijoz", self.mijoz_kartasi), ("jim", self.jim), ("narx", self.narx), ("narxsiz", self.narx), ("guruh", self.guruh_pauza), ("sinovmijoz", self.sinov_mijozi), ("ovozlijavob", self.ovoz_hammaga), ("rekvizit", self.rekvizit), ("topshiriqlar", self.topshiriqlar), ("elon", self.yangilik), ("sinov", self.sinov), ("yonalt", self.yonalt), ("tugma", self.tugma_qoy), ("qayta", self.qayta), ("tikla", self.tikla), ("xotam", self.lavozim), ("menejer", self.lavozim),
+        for nom, f in (("id", self.guruh_id_ayt), ("mijoz", self.mijoz_kartasi), ("jim", self.jim), ("narx", self.narx), ("narxsiz", self.narx), ("guruh", self.guruh_pauza), ("guruhjavob", self.guruh_javobi), ("sinovmijoz", self.sinov_mijozi), ("ovozlijavob", self.ovoz_hammaga), ("rekvizit", self.rekvizit), ("topshiriqlar", self.topshiriqlar), ("elon", self.yangilik), ("sinov", self.sinov), ("yonalt", self.yonalt), ("tugma", self.tugma_qoy), ("qayta", self.qayta), ("tikla", self.tikla), ("xotam", self.lavozim), ("menejer", self.lavozim),
                        ("saboqlar", self.saboqlar), ("orgat", self.saboqlar), ("ochir", self.saboqlar)):
             app.add_handler(CommandHandler(nom, f))

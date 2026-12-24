@@ -208,7 +208,7 @@ def test_mijoz_guruhi(s):
         def g(matn, uid=60):
             return N(chat=N(id=-7, type="supergroup", title="Tarmoq"), from_user=N(id=uid, is_bot=False, first_name="Vali"),
                      text=matn, caption=None, voice=None, audio=None, video=None, video_note=None, contact=None, location=None, photo=None, document=None,
-                     sender_chat=None, migrate_to_chat_id=None, is_topic_message=False, message_thread_id=None)
+                     sender_chat=None, migrate_to_chat_id=None, is_topic_message=False, message_thread_id=None, reply_to_message=None)
         await s.l.guruh_xabari(g("30 kg donar"), s.c, False); await asyncio.sleep(.08)
         assert not s.ai.sorov  # ruxsatsiz guruh
         q = AsyncMock(); q.data = "lguruh:-7"; q.from_user = N(id=ADMIN)
@@ -218,10 +218,22 @@ def test_mijoz_guruhi(s):
         assert not [a for a in s.bot.send_message.call_args_list if a.args[0] == -7]
         await s.l.guruh_xabari(g("30 kg donar"), s.c, False); await asyncio.sleep(.08)
         assert "🤖 Tarmoq" in guruh(s)[0].args[1] and "nomi" not in guruh(s)[0].args[1]
+        assert not [a for a in s.bot.send_message.call_args_list if a.args[0] == -7]  # mijoz guruhida jim
+        x = AsyncMock(); x.chat = N(id=ADMIN)
+        await s.l.guruh_javobi(N(effective_message=x), s.c)
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="Yuborildi", zakaz=z(mijoz="Tarmoq Minor"))]
+        await s.l.guruh_xabari(g("Minorga 2 karobka", 61), s.c, False); await asyncio.sleep(.08)
+        # Ikkinchi filial zakazi birinchisini o'zgartirmaydi, alohida tushadi
+        assert "Joriy zakaz: yoq" in str(s.ai.sorov[-1]["messages"][1]) and "30 kg donar" not in str(s.ai.sorov[-1]["messages"][1])
+        assert "🤖 Tarmoq Minor" in guruh(s)[1].args[1] and s.l.d["chatlar"]["g:-7:60"]["zakaz"]
         assert [a for a in s.bot.send_message.call_args_list if a.args[0] == -7][0].kwargs["business_connection_id"] is None
         n = len(s.ai.sorov)
         await s.l.guruh_xabari(g("40 kg chiqdi", 50), s.c, False); await asyncio.sleep(.08)
         assert len(s.ai.sorov) == n  # xodim yozgani zakaz emas
+        assert s.l.d["chatlar"]["g:-7:61"]["tarix"][-1]["kim"] == "menejer"  # oxirgi yozgan mijozga javob
+        javob = g("ertaga boradi", 50); javob.reply_to_message = N(from_user=N(id=60))
+        await s.l.guruh_xabari(javob, s.c, False)
+        assert s.l.d["chatlar"]["g:-7:60"]["tarix"][-1]["matn"] == "ertaga boradi"
     yur(f)
 
 
