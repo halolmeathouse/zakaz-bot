@@ -179,6 +179,8 @@ Aytilmagan maydon bo'sh qator bo'lsin.
   Soat 00:00-05:00 da "ertaga" noaniq: "24.12 (ertaga dedi)" deb yozing. Filiallarga vaqt har xil bo'lsa: "24.12 09:00 Yunusobod, 12:00 Sergeli".
   Toshkentga yetkazish vaqti 10:00-14:00 (odatdagisi) yoki 14:00-19:00, zakaz bir kun oldin olinadi:
   soat aytilmasa "25.12 10:00-14:00", "tushdan keyin" yoki "kechga" desa "25.12 14:00-19:00". Mijoz aniq soat aytsa, aytganini yozing.
+  Savolda "Kun aytilmasa" qatori bo'lsa, u shu mijoz uchun ustun: mijoz kunni aytmasa o'sha kunni, soatni aytmasa "10:00 dan" ni yozing ("25.12 10:00 dan").
+  Mijoz o'zi aytgan kun va soat har doim ustun. Joriy zakazda kun turgan bo'lsa va mijoz uni o'zgartirmasa, kun o'zgarmaydi. Kun aytilmagani shubha emas.
   Kun aytilmasa ertangi sana; soat 00:00-05:00 da kun aytilmasa bo'sh qoldiring va yangi mijozdan qaysi kunga ekanini so'rang.
   Shu kunning o'ziga so'rasa "24.12, Yandex orqali". Viloyatga vaqt oralig'ini qo'shmang, kun aytilmasa bo'sh qoldiring.
 
@@ -325,6 +327,11 @@ OYLAR = "yanvar fevral mart aprel may iyun iyul avgust sentabr oktabr noyabr dek
 
 
 OYLAR_RU = "января февраля марта апреля мая июня июля августа сентября октября ноября декабря".split()
+
+
+def odatiy_kun(vaqt):
+    """Doimiy mijoz kunni aytmasa: 10:00 gacha yozilgani shu kuni, keyin yozilgani ertasiga 10:00 dan kun davomida boradi."""
+    return f"{vaqt + timedelta(days=vaqt.hour >= 10):%d.%m} 10:00 dan"
 
 
 def ruschami(matn):
@@ -817,7 +824,9 @@ class Lichka:
         ism = self.d.get("bot_ismi")
         qoida = QOIDA + (f"\n\nIsmingiz {ism}: mijoz ismingizni so'rasa ayting." if ism else "") + "\n\nKompaniya va narxlar:\n" + self.malumot + self.saboq_matni()
         turi = "yangi" if ch.get("yangi_mijoz") and ch.get("zakaz_soni", 0) <= (1 if joriy else 0) else "doimiy"
-        savol = (f"Mijoz turi: {turi}\nRekvizit: {'bor' if self.d['rekvizit'] else 'yoq'}\nHozir: {hozir():%Y-%m-%d %H:%M}\nHozirgi e'lon: {self.d.get('yangilik') or 'yoq'}\nJoriy zakaz: "
+        savol = (f"Mijoz turi: {turi}\nRekvizit: {'bor' if self.d['rekvizit'] else 'yoq'}\nHozir: {hozir():%Y-%m-%d %H:%M}"
+                 + (f"\nKun aytilmasa: {odatiy_kun(hozir())}" if turi == "doimiy" and not (ch.get("karta") or {}).get("odatiy_vaqt") else "") +
+                 f"\nHozirgi e'lon: {self.d.get('yangilik') or 'yoq'}\nJoriy zakaz: "
                  f"{json.dumps(joriy, ensure_ascii=False) if joriy else 'yoq'}\nOldingi zakaz: "
                  f"{json.dumps(oldingi['mahsulotlar'], ensure_ascii=False) if oldingi else 'yoq'}\nMijoz kartasi: "
                  f"{json.dumps(ch.get('karta') or {}, ensure_ascii=False)}"

@@ -1093,3 +1093,17 @@ def test_muammoli_zakazda_menejerlar_belgilanadi(s):
         await s.l.xabar(m("sinov"), s.c); await asyncio.sleep(.08)
         assert not [a for a in s.bot.send_message.call_args_list if a.args[0] == GURUH]
     yur(f)
+
+
+def test_doimiy_mijozning_odatiy_kuni(s):
+    from datetime import datetime
+    for vaqt, kun in (("24T23:00", "25"), ("25T02:00", "25"), ("25T09:59", "25"), ("25T10:00", "26"), ("31T15:00", "01.01")):
+        assert L.odatiy_kun(datetime.fromisoformat("2026-12-" + vaqt)) == (kun if "." in kun else kun + ".12") + " 10:00 dan"
+
+    async def f():
+        for yangi, karta, bor in ((False, {"nomi": "Bek"}, True), (False, {"nomi": "Max Way", "odatiy_vaqt": "09:00-11:30"}, False), (True, {}, False)):
+            s.l.d["chatlar"][KALIT] = dict(tarix=[], zakaz=None, karta=karta, yangi_mijoz=yangi)
+            s.ai.navbat = [dict(holat="zakaz_emas", javob="", zakaz=z(mahsulotlar=[]))]
+            await s.l.xabar(m("10 kg donar"), s.c); await asyncio.sleep(.08)
+            assert ("Kun aytilmasa: " in str(s.ai.sorov[-1]["messages"][-1] if isinstance(s.ai.sorov[-1], dict) else s.ai.sorov[-1])) == bor
+    yur(f)
