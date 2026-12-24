@@ -916,3 +916,20 @@ def test_andozali_mijoz_pauzada_ham_guruhga(s):
         assert L.zakaz_matni(ch).startswith("26.12 15:00\n")
         assert s.l.chiqish({"karta": {}}) == ADMIN  # boshqalar pauzada
     yur(f)
+
+
+def test_guruhda_faqat_ruxsat_berilgan_javob(s):
+    async def f():
+        tayyor = "Xo'p, hozir aniqlashtirib, qachon yetkazib berishimizni aytamiz."
+        def ber(uid, matn):
+            s.l.d["chatlar"][f"g:-7:{uid}"] = dict(chat_id=-7, conn=None, ism="Tarmoq", guruh=True, zakaz=None, kutmoqda=True, yangi_mijoz=False,
+                karta=dict(nomi="Tarmoq", tayyor_javob=tayyor), tarix=[dict(kim="mijoz", matn=matn, nom="Vali", vaqt="2026-12-24T13:00:00+05:00")])
+            return s.l.ishla(f"g:-7:{uid}", s.bot)
+        def tarmoq(): return [a for a in s.bot.send_message.call_args_list if a.args[0] == -7]
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="Zakaz yuborildi", zakaz=z())]
+        await ber(60, "2 karobka")
+        assert not tarmoq()
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob=tayyor, zakaz=z())]
+        await ber(61, "2 karobka bugun olib keling")
+        assert tayyor in tarmoq()[0].args[1] and "⚡ Vaqtini ayting" in str(s.bot.send_message.call_args_list)
+    yur(f)

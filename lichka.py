@@ -969,7 +969,14 @@ class Lichka:
         menejer_shu_yerda = self.menejer_yozyapti(ch)
         # Mijoz guruhida bot faqat zakazga javob beradi, odamlar orasidagi gapga aralashmaydi.
         aralashmasin = ch.get("guruh") and holat in ("zakaz_emas", "savol")
-        if n["javob"].strip() and not aralashmasin and not menejer_shu_yerda and not ch["kutmoqda"] and not ch.get("jim"):
+        tayyor = (ch.get("karta") or {}).get("tayyor_javob", "")
+        if ch.get("guruh") and tayyor and sodda(tayyor) in sodda(n["javob"]):
+            # Rahbar shu guruhda faqat shu bitta gapni aytishga ruxsat bergan. Vaqtini odam aytadi, shuning uchun sotuvchilarga ham xabar boradi.
+            if holat != "savol":
+                await self.sotuvga(bot, ch, self.murojaat("⚡ Vaqtini ayting", ch, {}))
+            if not menejer_shu_yerda and not ch.get("jim"):
+                await self.javob(ch, tayyor, bot, ruxsatli=True)
+        elif n["javob"].strip() and not aralashmasin and not menejer_shu_yerda and not ch["kutmoqda"] and not ch.get("jim"):
             await self.javob(ch, n["javob"].strip(), bot, ovoz=n.get("ovozli_javob", "").strip())
 
     # ---- to'lov cheklari ----
@@ -1271,8 +1278,8 @@ class Lichka:
             return False
         return True
 
-    async def javob(self, ch, matn, bot, kuzatsin=True, ovoz=""):
-        if ch.get("guruh") and not self.d.get("guruh_javob"):
+    async def javob(self, ch, matn, bot, kuzatsin=True, ovoz="", ruxsatli=False):
+        if ch.get("guruh") and not self.d.get("guruh_javob") and not ruxsatli:
             return False  # mijozlar guruhida bot jim, faqat zakazni oladi
         savol = self.oxirgi_matn(ch)
         try:
@@ -1691,7 +1698,7 @@ class Lichka:
             yangi = json.loads(bytes(await f.download_as_bytearray()).decode("utf-8"))
             yangi = {str(int(k)): {a: str(v[a]) for a in ("nomi", "manzil", "telefon", "izoh") if v.get(a)}
                      | ({"lokatsiya": [float(x) for x in v["lokatsiya"]]} if v.get("lokatsiya") else {})
-                     | {a: True for a in ("eski", "guruhga") if v.get(a)} | {a: v[a] for a in ("andoza", "odatiy_vaqt") if v.get(a)}
+                     | {a: True for a in ("eski", "guruhga") if v.get(a)} | {a: v[a] for a in ("andoza", "odatiy_vaqt", "tayyor_javob") if v.get(a)}
                      | ({"filiallar": {str(n): [float(x) for x in p] for n, p in v["filiallar"].items()}} if v.get("filiallar") else {})
                      for k, v in yangi.items()}
         except Exception:
