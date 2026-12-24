@@ -355,7 +355,7 @@ def test_imzo_kuzatuv_va_orgatish(s):
     async def f():
         s.ai.navbat = [dict(holat="zakaz_emas", javob="Narxi 80 ming", zakaz=z()), dict(holat="zakaz_emas", javob="Салом, қанча керак?", zakaz=z())]
         await s.l.xabar(m("narxi qancha"), s.c); await asyncio.sleep(.1)
-        assert mijoz(s)[0].args[1].startswith("Narxi 80 ming") and mijoz(s)[0].args[1].endswith("🤖 Meat House virtual sotuv menejeri")
+        assert mijoz(s)[0].args[1].startswith("Narxi 80 ming") and mijoz(s)[0].args[1].endswith("🤖 Meat House sotuv bo'limi")
         k = [a for a in s.bot.send_message.call_args_list if a.args[0] == ADMIN]
         assert "narxi qancha" in k[0].args[1] and "Narxi 80 ming" in k[0].args[1]
         mid = int(next(iter(s.l.d["kuzatuv"])))
@@ -363,7 +363,7 @@ def test_imzo_kuzatuv_va_orgatish(s):
         assert await s.l.organ(r)
         await s.l.xabar(m("салом"), s.c); await asyncio.sleep(.1)
         assert "Narxni menejer aytadi" in s.ai.sorov[1]["messages"][0]["content"]
-        assert "виртуал сотув менежери" in mijoz(s)[1].args[1]
+        assert "сотув бўлими" in mijoz(s)[1].args[1]
         o = m("/ochir 1", chat=N(id=ADMIN), reply_text=AsyncMock())
         await s.l.saboqlar(N(effective_message=o), s.c)
         assert s.l.d["saboqlar"] == []
@@ -758,4 +758,27 @@ def test_admin_sinov_mijozi_bolib_yozadi(s):
         assert [a for a in s.bot.send_message.call_args_list if a.args[0] == ADMIN and a.kwargs.get("business_connection_id") and "Qaysi kunga?" in a.args[1]]
         await s.l.sinov_mijozi(buyruq("/sinovmijoz"), s.c)
         assert not s.l.d["sinov_mijoz"]
+    yur(f)
+
+
+def test_ovozga_ovozli_javob(s):
+    async def f():
+        v = AsyncMock(); v.file_size = 100; v.get_file.return_value.download_as_bytearray.return_value = bytearray(b"x")
+        s.l.eleven, s.l.ayt, s.l.eleven_eshit = "k", AsyncMock(return_value=b"OGG"), AsyncMock(return_value="ellik kilo donar")
+
+        async def yoz(x):
+            s.ai.navbat = [dict(holat="zakaz_emas", javob="Qaysi kunga?", ovozli_javob="Qaysi kunga kerak?", zakaz=z())]
+            await s.l.xabar(x, s.c); await asyncio.sleep(.1)
+        await yoz(m(None, voice=v))  # ruxsat yo'q: oddiy matn
+        assert not s.bot.send_voice.called and len(mijoz(s)) == 1
+        s.l.d["ovoz_hammaga"] = True
+        await yoz(m(None, voice=v))
+        a = s.bot.send_voice.call_args
+        assert a.args == (MIJOZ, b"OGG") and a.kwargs["caption"].startswith("Qaysi kunga?") and a.kwargs["business_connection_id"] == "c"
+        assert len(mijoz(s)) == 1 and s.l.ayt.call_args.args == ("Qaysi kunga kerak?",)
+        await yoz(m("salom"))  # matnga matn
+        assert s.bot.send_voice.call_count == 1 and len(mijoz(s)) == 2
+        s.l.ayt.side_effect = RuntimeError("balans")
+        await yoz(m(None, voice=v))
+        assert s.bot.send_voice.call_count == 1 and len(mijoz(s)) == 3
     yur(f)
