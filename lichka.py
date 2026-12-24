@@ -925,6 +925,21 @@ class Lichka:
         mv = ch.get("menejer_vaqt")
         return bool(mv and hozir() - datetime.fromisoformat(mv) < MENEJER_PAUZA)
 
+    async def ai_ogoh(self, xato, bot):
+        """AI to'xtasa, adminga sababi bilan soatiga bir marta xabar boradi."""
+        oldin = self.d.get("ai_ogoh")
+        if oldin and hozir() - datetime.fromisoformat(oldin) < timedelta(hours=1):
+            return
+        pul = "credit balance" in str(xato).lower()
+        try:
+            await bot.send_message(self.admin_id, "❗ Claude API puli tugadi, bot mijozlarga javob yoza olmayapti. To'ldirish: "
+                                   "https://platform.claude.com/settings/billing" if pul else
+                                   f"❗ AI javob bermayapti ({type(xato).__name__}). Mijoz xabarlari o'zgarishsiz tushib turadi.")
+            self.d["ai_ogoh"] = hozir().isoformat()
+            self.saqla()
+        except TelegramError:
+            log.exception("AI to'xtagani adminga aytilmadi")
+
     async def ishla(self, kalit, bot):
         ch = self.d["chatlar"][kalit]
         if not ch.get("kutmoqda"):
@@ -934,10 +949,11 @@ class Lichka:
         rasmlar, asllar = self.rasm.pop(kalit, []), self.asl_fayl.pop(kalit, [])
         try:
             n, joriy = await self.tahlil(ch, rasmlar)
-        except Exception:
+        except Exception as e:
             # AI ishlamasa ham zakaz yo'qolmasin: xabarning o'zi guruhga boradi.
             log.exception("AI javob bermadi")
-            await self.guruhga_yoz(bot, ch, ("⚠️ Bot o'qiy olmadi, lichkani tekshiring\n👤 " + ch["ism"] + (
+            await self.ai_ogoh(e, bot)
+            await self.guruhga_yoz(bot, ch, ("⚠️ Buni odam o'qisin, AI javob bermadi\n👤 " + ch["ism"] + (
                 f" (@{ch['username']})" if ch.get("username") else "") + "\n\n" + self.oxirgi_matn(ch))[:4000])
             ch["kutmoqda"] = False
             return self.saqla()
@@ -1010,6 +1026,8 @@ class Lichka:
             matn = ""
             if holat in ("yangi_zakaz", "zakaz_ozgardi") and ch.get("zakaz") and ch["zakaz"] != joriy:
                 matn = qabul_matni(ch, holat)
+                if "aniqlashtirib" in matn:  # va'da qilingan aniqlik odamga ham yetsin
+                    await self.sotuvga(bot, ch, self.murojaat("⚡ Aniqlashtirib, guruhda javob bering", ch, {}))
             elif holat == "zakaz_bekor":
                 matn = "Xo'p bo'ladi, zakazingiz bekor qilindi. Kerak bo'lsa, yozing, xizmatingizdamiz!"
             elif holat in ("savol", "shikoyat"):

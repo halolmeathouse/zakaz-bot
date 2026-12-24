@@ -359,7 +359,7 @@ def test_claude_bilan_zakaz_va_rasm(s):
         assert len(guruh(s)) == 1 and "20 kg" in guruh(s)[0].args[1]
         create.return_value.stop_reason = "refusal"
         await s.l.xabar(m("5 kg"), s.c); await asyncio.sleep(.1)
-        assert "o'qiy olmadi" in guruh(s)[1].args[1]
+        assert "odam o'qisin" in guruh(s)[1].args[1]
     yur(f)
 
 
@@ -982,4 +982,14 @@ def test_mijoz_shabloni_ozgarishsiz_tushadi(s):
         await yoz("Заказ отменил", "2026-12-24T10:30:00+05:00")
         assert guruh(s)[-1].args[1] == "❌ Tarmoq Novza zakazni bekor qildi"
         assert not [x for x in s.bot.send_message.call_args_list if x.args[0] == -7]
+    yur(f)
+
+
+def test_ai_puli_tugasa_adminga_bir_marta(s):
+    async def f():
+        s.ai.navbat = [RuntimeError("Your credit balance is too low")] * 2
+        await s.l.xabar(m("20 kg donar"), s.c); await asyncio.sleep(.08)
+        await s.l.xabar(m("30 kg donar"), s.c); await asyncio.sleep(.08)
+        a = [x for x in s.bot.send_message.call_args_list if x.args[0] == ADMIN and "puli tugadi" in x.args[1]]
+        assert len(a) == 1 and len(guruh(s)) == 2
     yur(f)
