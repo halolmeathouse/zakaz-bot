@@ -1249,7 +1249,7 @@ class Lichka:
         if not g or not (g.get("karta") or {}).get("javob_beradi"):
             return ""
         tarmoq, filial = g["karta"]["nomi"], next((x["mijoz"].strip() for x in (
-            n.get("zakaz"), ch.get("zakaz"), g.get("zakaz")) if x and x["mijoz"].strip()), "")
+            n.get("zakaz"), ch.get("zakaz"), g.get("zakaz")) if x and x["mijoz"].strip() not in ("", tarmoq)), "")
         gap = (n.get("mijoz_gapi") or "").strip() or self.oxirgi_matn(ch)
         return "\n".join(q for q in (
             f"🆘🆘🆘 SOS! {tarmoq.upper()} 🆘🆘🆘", "", f"📍 Filial: {filial}" if filial else None, f"❗ Muammo: {(n.get('mazmun') or '').strip() or gap}",
