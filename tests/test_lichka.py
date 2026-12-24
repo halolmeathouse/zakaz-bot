@@ -951,7 +951,7 @@ def test_guruhda_zakazga_chiroyli_javob(s):
             dict(holat="yangi_zakaz", javob="", zakaz={**zz, "mijoz": ""}), dict(holat="zakaz_emas", javob="Salom", zakaz=z(mahsulotlar=[]))]
         await ber(60, "Minor 2 karobka")
         assert "qabul qilindi ✅" in tarmoq()[0] and "🚚 Ertaga, " in tarmoq()[0] and "soat 11:30 gacha" in tarmoq()[0]
-        assert "AI gapi" not in tarmoq()[0] and tarmoq()[0].endswith("🤖 Donarbek, Meat House sotuv bo'limi")
+        assert "AI gapi" not in tarmoq()[0] and tarmoq()[0].endswith("🤖 Donarbek")
         k["yopiq"] = [ertaga]
         await ber(61, "Minor 2 karobka")
         assert "yetkazib beramiz" not in tarmoq()[1] and "aniqlashtirib" in tarmoq()[1]
