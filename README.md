@@ -63,4 +63,4 @@ Bot tokeni va AI kalitini serverning o'zida so'raydi. Keyingi safar `bash ornati
 
 ## AI kaliti
 
-Bittasi yetadi: `ANTHROPIC_API_KEY` (Claude, standart model `claude-opus-5-6`) yoki `OPENAI_API_KEY` (`gpt-6-luna`). Ovozli va videoxabarlarni `ELEVENLABS_API_KEY` bo'lsa ElevenLabs (Scribe v3), bo'lmasa OpenAI eshitadi. Ikkalasi ham bo'lmasa, bot mijozdan yozib yuborishni so'raydi. Kalitni qo'shish: `bash ornatish.sh ovoz`. Videoning ovozi va bitta kadri o'qiladi. Modelni `AI_MODEL` bilan almashtirish mumkin.
+Bittasi yetadi: `ANTHROPIC_API_KEY` (Claude, standart model `claude-opus-5-6`) yoki `OPENAI_API_KEY` (`gpt-6-luna`). Ovozli va videoxabarlarni `ELEVENLABS_API_KEY` bo'lsa ElevenLabs (Scribe v3), bo'lmasa OpenAI eshitadi. Ikkalasi ham bo'lmasa, bot mijozdan yozib yuborishni so'raydi. Kalitni qo'shish: `bash ornatish.sh ovoz`. Videoning ovozi va bitta kadri o'qiladi. Admin yoki menejer ovozni botning o'ziga forward qilsa, bot matnini yozib beradi. Modelni `AI_MODEL` bilan almashtirish mumkin.

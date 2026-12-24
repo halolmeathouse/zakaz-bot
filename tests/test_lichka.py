@@ -725,3 +725,22 @@ def test_video_ovozi_va_kadri_elevenlabs(s, monkeypatch):
         v.file_size = L.FAYL_CHEKI + 1
         assert await s.l.ovoz(m(None, video=v), s.c) == L.OVOZSIZ and len(sorov) == 2
     yur(f)
+
+
+def test_xodim_ovozni_botga_tashlasa_matni_chiqadi(s):
+    async def f():
+        v = AsyncMock(); v.file_size = 100; v.get_file.return_value.download_as_bytearray.return_value = bytearray(b"x")
+        for kim, soni in ((ADMIN, 1), (MIJOZ, 0)):
+            x = m(None, voice=v, reply_to_message=None, reply_text=AsyncMock(), photo=None, document=None)
+            x.chat = N(id=kim, type="private")
+            u = N(business_connection=None, business_message=None, edited_business_message=None, my_chat_member=None, message=x,
+                  edited_message=None, deleted_business_messages=None)
+            try:
+                await s.l.update(u, s.c)
+            except L.ApplicationHandlerStop:
+                pass
+            await asyncio.sleep(.05)
+            assert x.reply_text.call_count == soni
+            if soni:
+                assert "yigirma kilo" in x.reply_text.call_args.args[0] and not guruh(s) and not s.l.d["chatlar"]
+    yur(f)

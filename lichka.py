@@ -357,6 +357,11 @@ class Lichka:
             x = asyncio.create_task(self.tahrirla(u.message, c.bot))
             self.tahrirda.add(x)
             x.add_done_callback(self.tahrirda.discard)
+        elif u.message and u.message.chat.id in (self.admin_id, *self.d["menejerlar"], *self.d["egalar"]) and (
+                u.message.voice or u.message.audio or u.message.video_note or u.message.video):
+            x = asyncio.create_task(self.eshittir(u.message, c))
+            self.tahrirda.add(x)
+            x.add_done_callback(self.tahrirda.discard)
         elif u.message and u.message.chat.id == self.admin_id and (
                 await self.filial(u.message, c.bot) or await self.organ(u.message)):
             pass
@@ -511,6 +516,10 @@ class Lichka:
         if not matn.strip():
             return "[video yubordi, ovozi yo'q]" if video else OVOZSIZ
         return f"({'videodagi' if video else 'ovozli'} xabar) {matn.strip()}"
+
+    async def eshittir(self, m, c):
+        """Xodim ovoz yoki videoni botga tashlasa (forward ham), bot unda nima deyilganini yozib beradi."""
+        await m.reply_text("🎤 " + (await self.ovoz(m, c))[:4000])
 
     async def openai_eshit(self, b):
         return (await self.ai.audio.transcriptions.create(model=self.ovoz_model, file=b)).text
