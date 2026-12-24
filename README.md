@@ -38,6 +38,7 @@ Sotuv guruhi a'zolari xodim hisoblanadi, qolganlar mijoz. Har filial xodimining 
 - `/yonalt Mijoz nomi`: kerakli mavzuning ichida yoziladi. Shu mijoz zakazlari o'sha mavzuga tushadi.
 - Admin botga lokatsiya tashlab, kimniki ekanini oddiy gap bilan yozadi ("Original hot dog, Sergeli"), bot mijoz va filialni o'zi topib saqlaydi. Mijoz lichkada lokatsiya yuborib filialini aytsa ham saqlanadi. Zakazda filial nomi bo'lsa, har filialga alohida xarita tugmasi chiqadi.
 - Admin botga `kartalar.json` yuborsa, doimiy mijozlar ro'yxati yuklanadi.
+- `/ism Donarbek`: bot javoblari tagidagi ism (faqat admin).
 - `/jim`: zakazga reply. Bu mijozga bot javob yozmaydi, zakazi tushaveradi. Qayta yozilsa, bekor bo'ladi.
 - `/sinov matn`: admin botning o'ziga yozadi. Bot zakazni qanday tushunganini ko'rsatadi, guruhga hech narsa ketmaydi.
 - Bot mijozga yozgan har bir javob adminga ham ovozsiz boradi. Admin o'sha xabarga reply qilib to'g'risini yozsa, bot eslab qoladi. `/saboqlar` ro'yxat, `/orgat matn` yangi qoida, `/ochir 3` o'chirish.

@@ -933,3 +933,30 @@ def test_guruhda_faqat_ruxsat_berilgan_javob(s):
         await ber(61, "2 karobka bugun olib keling")
         assert tayyor in tarmoq()[0].args[1] and "⚡ Vaqtini ayting" in str(s.bot.send_message.call_args_list)
     yur(f)
+
+
+def test_guruhda_zakazga_chiroyli_javob(s):
+    async def f():
+        x = AsyncMock(); x.text = "/ism Donarbek"; x.chat = N(id=ADMIN)
+        await s.l.ism(N(effective_message=x), s.c)
+        ertaga = (L.hozir() + L.timedelta(days=1)).strftime("%d.%m")
+        k = dict(nomi="Tarmoq", javob_beradi=True, odatiy_vaqt="09:00-11:30", andoza={"Minor": "Tarmoq-4 Minor"})
+        def ber(uid, matn):
+            s.l.d["chatlar"][f"g:-7:{uid}"] = dict(chat_id=-7, conn=None, ism="Tarmoq", guruh=True, zakaz=None, kutmoqda=True, yangi_mijoz=False,
+                karta=dict(k), tarix=[dict(kim="mijoz", matn=matn, nom="Vali", vaqt="2026-12-24T13:00:00+05:00")])
+            return s.l.ishla(f"g:-7:{uid}", s.bot)
+        def tarmoq(): return [a.args[1] for a in s.bot.send_message.call_args_list if a.args[0] == -7]
+        zz = z(mijoz="Tarmoq Minor", yetkazish=ertaga + " 09:00-11:30", mahsulotlar=[{"nomi": "Tovuq donar", "miqdor": "2 ta karobka"}])
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="AI gapi", zakaz=dict(zz)) for _ in range(2)] + [
+            dict(holat="yangi_zakaz", javob="", zakaz={**zz, "mijoz": ""}), dict(holat="zakaz_emas", javob="Salom", zakaz=z(mahsulotlar=[]))]
+        await ber(60, "Minor 2 karobka")
+        assert "qabul qilindi ✅" in tarmoq()[0] and "🚚 Ertaga, " in tarmoq()[0] and "soat 11:30 gacha" in tarmoq()[0]
+        assert "AI gapi" not in tarmoq()[0] and tarmoq()[0].endswith("🤖 Donarbek, Meat House sotuv bo'limi")
+        k["yopiq"] = [ertaga]
+        await ber(61, "Minor 2 karobka")
+        assert "yetkazib beramiz" not in tarmoq()[1] and "aniqlashtirib" in tarmoq()[1]
+        await ber(62, "2 karobka")
+        assert "qabul qilindi" not in tarmoq()[2]
+        await ber(63, "salom hammaga")
+        assert len(tarmoq()) == 3
+    yur(f)

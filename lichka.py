@@ -106,17 +106,18 @@ filial nomini rahbar gapidan toping. Rahbar filiallarni nuqtalar tashlangan tart
 Filial aytilmagan bo'lsa filial bo'sh qator. Mijoz aniq bo'lmasa yoki gap lokatsiya haqida bo'lmasa, o'sha nuqtani qaytarmang."""
 
 IMZO = {
-    "uz": "🤖 Meat House sotuv bo'limi",
-    "kir": "🤖 Meat House сотув бўлими",
-    "ru": "🤖 Отдел продаж Meat House",
+    "uz": "🤖 {}Meat House sotuv bo'limi",
+    "kir": "🤖 {}Meat House сотув бўлими",
+    "ru": "🤖 {}Meat House, отдел продаж",
 }
 
 
-def imzo(matn):
+def imzo(matn, ism=""):
+    ism = f"{ism}, " if ism else ""
     kir, lot = len(re.findall("[а-яё]", matn.lower())), len(re.findall("[a-z]", matn.lower()))
     if kir <= lot:
-        return IMZO["uz"]
-    return IMZO["kir" if re.search("[ўқғҳ]", matn.lower()) else "ru"]
+        return IMZO["uz"].format(ism)
+    return IMZO["kir" if re.search("[ўқғҳ]", matn.lower()) else "ru"].format(ism)
 
 
 QOIDA = """Siz Halol Meat House virtual sotuv menejerisiz (sun'iy intellekt), lichkada mijozlarga javob berasiz.
@@ -302,6 +303,25 @@ def zakaz_matni(ch, sarlavha=""):
     if ch.get("tahrirlar"):
         q.append(f"✏️ {ch['tahrirlar'][-1]['ism']} tahrirladi")
     return "\n".join(q)[:4000]
+
+
+OYLAR = "yanvar fevral mart aprel may iyun iyul avgust sentabr oktabr noyabr dekabr".split()
+
+
+def qabul_matni(ch, holat):
+    """Mijozlar guruhida zakazga javob. Saqlangan zakazdan tuziladi: guruhga tushgani bilan mijozga aytilgani farq qilmasin."""
+    z, k = ch["zakaz"], ch.get("karta") or {}
+    filial = filial_andozasi(z, k)
+    if not filial or z.get("shubha") or any(m["nomi"].strip() in ("", "?") or not m["miqdor"] for m in z["mahsulotlar"]):
+        return "Assalomu alaykum! Xabaringizni oldik, hozir aniqlashtirib javob beramiz. Rahmat!"
+    vaqt = "Yetkazish vaqtini hozir aniqlashtirib aytamiz."
+    x = re.fullmatch(r"(\d\d)\.(\d\d) (.+)", z["yetkazish"].strip())
+    if x and x[3] == k.get("odatiy_vaqt") and f"{x[1]}.{x[2]}" not in k.get("yopiq", []) and 0 < int(x[2]) <= 12:
+        bugun = hozir()
+        kun = {bugun.strftime("%d.%m"): "bugun, ", (bugun + timedelta(days=1)).strftime("%d.%m"): "ertaga, "}.get(f"{x[1]}.{x[2]}", "")
+        vaqt = f"🚚 {kun}{int(x[1])}-{OYLAR[int(x[2]) - 1]} kuni soat {x[3].split('-')[-1]} gacha yetkazib beramiz.".replace("🚚 b", "🚚 B").replace("🚚 e", "🚚 E")
+    return "\n".join([f"Assalomu alaykum! Zakazingiz {'yangilandi' if holat == 'zakaz_ozgardi' else 'qabul qilindi'} ✅", "",
+                      f"📍 {z['mijoz']}", *(f"🍗 {m['nomi']}: {m['miqdor']}" for m in z["mahsulotlar"]), vaqt, "", "Bizni tanlaganingiz uchun rahmat! 🤝"])
 
 
 LINK_NUQTA = (  # xarita linkidagi nuqta: Google va rtext "kenglik,uzunlik", Yandex ll/pt/point "uzunlik,kenglik"
@@ -731,7 +751,8 @@ class Lichka:
         suhbat = "\n".join(f"[{t['vaqt'][:16]}] {t['kim']}{' ' + t['nom'] if t.get('nom') else ''}: {t['matn']}" for t in ch["tarix"])
         oldingi = ch.get("oldingi") if joriy else ch["zakaz"] or ch.get("oldingi")
         self.narx_tayyorla(ch)
-        qoida = QOIDA + "\n\nKompaniya va narxlar:\n" + self.malumot + self.saboq_matni()
+        ism = self.d.get("bot_ismi")
+        qoida = QOIDA + (f"\n\nIsmingiz {ism}: mijoz ismingizni so'rasa ayting." if ism else "") + "\n\nKompaniya va narxlar:\n" + self.malumot + self.saboq_matni()
         turi = "yangi" if ch.get("yangi_mijoz") and ch.get("zakaz_soni", 0) <= (1 if joriy else 0) else "doimiy"
         savol = (f"Mijoz turi: {turi}\nRekvizit: {'bor' if self.d['rekvizit'] else 'yoq'}\nHozir: {hozir():%Y-%m-%d %H:%M}\nHozirgi e'lon: {self.d.get('yangilik') or 'yoq'}\nJoriy zakaz: "
                  f"{json.dumps(joriy, ensure_ascii=False) if joriy else 'yoq'}\nOldingi zakaz: "
@@ -976,6 +997,17 @@ class Lichka:
                 await self.sotuvga(bot, ch, self.murojaat("⚡ Vaqtini ayting", ch, {}))
             if not menejer_shu_yerda and not ch.get("jim"):
                 await self.javob(ch, tayyor, bot, ruxsatli=True)
+        elif ch.get("guruh") and (ch.get("karta") or {}).get("javob_beradi"):
+            # Zakaz javobi andozadan, savol va shikoyatniki AI dan. Odamlar orasidagi gapga aralashmaydi.
+            matn = ""
+            if holat in ("yangi_zakaz", "zakaz_ozgardi") and ch.get("zakaz") and ch["zakaz"] != joriy:
+                matn = qabul_matni(ch, holat)
+            elif holat == "zakaz_bekor":
+                matn = "Xo'p bo'ladi, zakazingiz bekor qilindi. Kerak bo'lsa, yozing, xizmatingizdamiz!"
+            elif holat in ("savol", "shikoyat"):
+                matn = n["javob"].strip()
+            if matn and not menejer_shu_yerda and not ch["kutmoqda"] and not ch.get("jim"):
+                await self.javob(ch, matn, bot, ruxsatli=True)
         elif n["javob"].strip() and not aralashmasin and not menejer_shu_yerda and not ch["kutmoqda"] and not ch.get("jim"):
             await self.javob(ch, n["javob"].strip(), bot, ovoz=n.get("ovozli_javob", "").strip())
 
@@ -1244,7 +1276,7 @@ class Lichka:
         await m.reply_text(f"O'rgatilgan qoidalar:\n{royxat}"[:3900] + "\n\nQo'shish: /orgat matn\nO'chirish: /ochir raqam")
 
     def rekvizitli(self, matn):
-        return matn.replace("[[REKVIZIT]]", self.d["rekvizit"] or "(rekvizitni menejer yuboradi)") + "\n\n" + imzo(matn)
+        return matn.replace("[[REKVIZIT]]", self.d["rekvizit"] or "(rekvizitni menejer yuboradi)") + "\n\n" + imzo(matn, self.d.get("bot_ismi", ""))
 
     async def ayt(self, matn):
         """Matnni ElevenLabs ovozida o'qitadi, Telegram ovozli xabari uchun ogg/opus qaytaradi."""
@@ -1698,7 +1730,7 @@ class Lichka:
             yangi = json.loads(bytes(await f.download_as_bytearray()).decode("utf-8"))
             yangi = {str(int(k)): {a: str(v[a]) for a in ("nomi", "manzil", "telefon", "izoh") if v.get(a)}
                      | ({"lokatsiya": [float(x) for x in v["lokatsiya"]]} if v.get("lokatsiya") else {})
-                     | {a: True for a in ("eski", "guruhga") if v.get(a)} | {a: v[a] for a in ("andoza", "odatiy_vaqt", "tayyor_javob") if v.get(a)}
+                     | {a: True for a in ("eski", "guruhga", "javob_beradi") if v.get(a)} | {a: v[a] for a in ("andoza", "odatiy_vaqt", "tayyor_javob", "yopiq") if v.get(a)}
                      | ({"filiallar": {str(n): [float(x) for x in p] for n, p in v["filiallar"].items()}} if v.get("filiallar") else {})
                      for k, v in yangi.items()}
         except Exception:
@@ -1726,6 +1758,15 @@ class Lichka:
         ch["jim"] = not ch.get("jim")
         self.saqla()
         await m.reply_text("🔇 Bu mijozga endi javob yozmayman" if ch["jim"] else "🔊 Bu mijozga yana javob yozaman")
+
+    async def ism(self, u, c):
+        """/ism Donarbek: bot javoblari tagidagi ism. Ismsiz yuborilsa, ism olib tashlanadi. Faqat admin."""
+        m = u.effective_message
+        if m.chat.id != self.admin_id:
+            return
+        self.d["bot_ismi"] = (m.text.split(maxsplit=1) + [""])[1].strip()[:30]
+        self.saqla()
+        await m.reply_text("Imzo endi shunday:\n" + imzo("", self.d["bot_ismi"]))
 
     async def guruh_javobi(self, u, c):
         """/guruhjavob: mijozlar guruhlarida bot zakazga javob ham yozsin. Qayta yozilsa, yana jim o'qiydi. Faqat admin."""
@@ -1782,6 +1823,6 @@ class Lichka:
         app.add_handler(CallbackQueryHandler(self.chek_tushdi, pattern="^lchek$"))
         app.add_handler(CallbackQueryHandler(self.topshiriq_bajarildi, pattern="^ltop$"))
         app.add_handler(CallbackQueryHandler(self.guruh_ruxsati, pattern="^lguruh:"))
-        for nom, f in (("id", self.guruh_id_ayt), ("mijoz", self.mijoz_kartasi), ("jim", self.jim), ("narx", self.narx), ("narxsiz", self.narx), ("guruh", self.guruh_pauza), ("guruhjavob", self.guruh_javobi), ("sinovmijoz", self.sinov_mijozi), ("ovozlijavob", self.ovoz_hammaga), ("rekvizit", self.rekvizit), ("topshiriqlar", self.topshiriqlar), ("elon", self.yangilik), ("sinov", self.sinov), ("yonalt", self.yonalt), ("tugma", self.tugma_qoy), ("qayta", self.qayta), ("tikla", self.tikla), ("xotam", self.lavozim), ("menejer", self.lavozim),
+        for nom, f in (("id", self.guruh_id_ayt), ("mijoz", self.mijoz_kartasi), ("jim", self.jim), ("narx", self.narx), ("narxsiz", self.narx), ("guruh", self.guruh_pauza), ("guruhjavob", self.guruh_javobi), ("ism", self.ism), ("sinovmijoz", self.sinov_mijozi), ("ovozlijavob", self.ovoz_hammaga), ("rekvizit", self.rekvizit), ("topshiriqlar", self.topshiriqlar), ("elon", self.yangilik), ("sinov", self.sinov), ("yonalt", self.yonalt), ("tugma", self.tugma_qoy), ("qayta", self.qayta), ("tikla", self.tikla), ("xotam", self.lavozim), ("menejer", self.lavozim),
                        ("saboqlar", self.saboqlar), ("orgat", self.saboqlar), ("ochir", self.saboqlar)):
             app.add_handler(CommandHandler(nom, f))
