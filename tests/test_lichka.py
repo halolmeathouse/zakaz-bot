@@ -782,3 +782,62 @@ def test_ovozga_ovozli_javob(s):
         await yoz(m(None, voice=v))
         assert s.bot.send_voice.call_count == 1 and len(mijoz(s)) == 3
     yur(f)
+
+
+def test_chek_xarajat_guruhiga_tushadi(s):
+    async def f():
+        s.l.xarajat_id = -7
+        s.bot.send_photo.return_value = N(message_id=500)
+        def rasm(uid):
+            p = AsyncMock(); p.file_size, p.mime_type, p.file_id, p.file_unique_id = 10, None, "F" + uid, uid
+            p.get_file.return_value.download_as_bytearray.return_value = bytearray(b"r"); return p
+        chek = dict(raqam=1, summa=2500000, sana="24.12 14:30", izoh="")
+        for uid in ("a", "a"):  # bitta chek ikki marta kelsa ham bir marta tushadi
+            s.ai.navbat = [dict(holat="zakaz_emas", javob="Rahmat, chek buxgalteriyaga yuborildi", cheklar=[chek, dict(chek, raqam=5)], zakaz=z(mahsulotlar=[]))]
+            await s.l.xabar(m(None, photo=[rasm(uid)]), s.c); await asyncio.sleep(.1)
+        assert s.bot.send_photo.call_count == 1 and s.bot.send_photo.call_args.args == (-7, "Fa")
+        assert s.bot.send_photo.call_args.kwargs["caption"] == "Ali\n💰 2 500 000 so'm · 24.12 14:30"
+        q = AsyncMock(); q.message = N(chat=N(id=-7), message_id=500); q.from_user = N(id=6, first_name="Komil")
+        n = len(mijoz(s))
+        for _ in range(2):
+            await s.l.chek_tushdi(N(callback_query=q), s.c)
+        assert len(mijoz(s)) == n + 1 and "qabul qilindi" in mijoz(s)[-1].args[1]
+        # menejer qo'lda tashlagan chekni bot takrorlamaydi, sinov mijoziniki guruhga tushmaydi
+        await s.l.ichki_guruh(N(chat=N(id=-7), migrate_to_chat_id=None, photo=[rasm("b")], document=None), s.c)
+        for uid in ("b", "d"):
+            s.l.d["sinov_mijoz"] = [MIJOZ] if uid == "d" else []
+            s.ai.navbat = [dict(holat="zakaz_emas", javob="", cheklar=[chek], zakaz=z(mahsulotlar=[]))]
+            await s.l.xabar(m(None, photo=[rasm(uid)]), s.c); await asyncio.sleep(.1)
+        assert s.bot.send_photo.call_count == 2 and s.bot.send_photo.call_args.args == (ADMIN, "Fd")
+    yur(f)
+
+
+def test_rekvizit_faqat_admin_yozgani(s):
+    async def f():
+        await s.l.rekvizit(buyruq("/rekvizit 1111 2222 Ali"), s.c)
+        s.ai.navbat = [dict(holat="zakaz_emas", javob="Mana: [[REKVIZIT]]", zakaz=z(mahsulotlar=[]))]
+        await s.l.xabar(m("qayerga tolay"), s.c); await asyncio.sleep(.1)
+        assert "Mana: 1111 2222 Ali" in mijoz(s)[0].args[1] and "Rekvizit: bor" in str(s.ai.sorov[0]) and "1111" not in str(s.ai.sorov[0])
+        assert "1111" not in str(s.l.d["chatlar"])
+    yur(f)
+
+
+def test_topshiriq_sotuvchilar_guruhida(s):
+    async def f():
+        s.l.topshiriq_id, s.l.sotuvchilar = -8, {"5": "Bunyod"}
+        s.ai.navbat = [dict(topshiriqlar=[dict(kimga="5", ish="Dots <filialiga> qo'ng'iroq", muddat="25.12 10:00")])]
+        x = dict(chat=N(id=-8), text="Bunyod ertaga 10 da Dotsga tel qil", voice=None, video_note=None, forward_origin=None)
+        await s.l.ichki_guruh(N(from_user=N(id=5), **x), s.c)  # sotuvchining gapi o'qilmaydi
+        assert not s.ai.sorov
+        await s.l.ichki_guruh(N(from_user=N(id=ADMIN), **x), s.c)
+        a = s.bot.send_message.call_args
+        assert a.args[0] == -8 and "tg://user?id=5" in a.args[1] and "&lt;filialiga&gt;" in a.args[1] and "⏰ 25.12 10:00" in a.args[1]
+        (k, _), = s.l.d["topshiriqlar"].items()
+        q = AsyncMock(); q.message = N(chat=N(id=-8), message_id=int(k.split(":")[1])); q.from_user = N(id=6, first_name="Vali")
+        await s.l.topshiriq_bajarildi(N(callback_query=q), s.c); assert s.l.d["topshiriqlar"]
+        q.from_user = N(id=5, first_name="Bunyod")
+        await s.l.topshiriq_bajarildi(N(callback_query=q), s.c); assert not s.l.d["topshiriqlar"]
+        s.ai.navbat = [dict(holat="savol", javob="Yetkazdim", zakaz=z(mahsulotlar=[]))]
+        await s.l.xabar(m("qarzim qancha"), s.c); await asyncio.sleep(.1)
+        assert any(a.args[0] == -8 and "Mijoz savoli" in a.args[1] for a in s.bot.send_message.call_args_list) and not guruh(s)
+    yur(f)
