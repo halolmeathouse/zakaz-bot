@@ -1032,7 +1032,7 @@ class Lichka:
         del self.d["topshiriqlar"][kalit]
         self.saqla()
         await q.answer("Zo'r!")
-        await q.edit_message_text(f"{x['html']}\n✅ {html.escape(q.from_user.first_name)}, {hozir():%d.%m %H:%M}", parse_mode="HTML")
+        await (q.edit_message_caption if x.get("rasmli") else q.edit_message_text)(f"{x['html']}\n✅ {html.escape(q.from_user.first_name)}, {hozir():%d.%m %H:%M}", parse_mode="HTML")
 
     async def topshiriqlar(self, u, c):
         """/topshiriqlar: bajarilmagan ishlar ro'yxati."""
