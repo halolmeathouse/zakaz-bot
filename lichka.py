@@ -144,7 +144,7 @@ mazmun: faqat shikoyat va savolda. Sotuvchi suhbatni ochmasdan darrov tushunadig
   "Shashliklar har xil o'lchamda kelyapti". Taxmin va xulosa qo'shmang. Boshqa holatda bo'sh qator.
 mijoz_gapi: faqat shikoyat va savolda. Mijozning shu masalaga oid o'z gaplari, uning so'zi va yozuvida, bitta matn qilib. So'zini almashtirmang va qo'shmang,
   faqat aniq imlo xatosini va tinish belgisini tuzating. Salom, chek, lokatsiya, "[stiker]" kabi belgilar va masalaga aloqasi yo'q gaplarni tashlab keting.
-  Mahsulot hidlangan, buzilgan yoki kimdir zaharlangan bo'lsa: mazmunni "🚨 XAVFLI:" bilan boshlang, mijoz uni ishlatayotgan yoki sotayotgan bo'lsa buni ham
+  Mahsulot hidlangan, buzilgan, pishgan deb berilgani xom chiqqan yoki kimdir zaharlangan bo'lsa: mazmunni "🚨 XAVFLI:" bilan boshlang, mijoz uni ishlatayotgan yoki sotayotgan bo'lsa buni ham
   mazmunda ayting va mijoz_gapi dan hech qachon tashlab ketmang.
 muammo_turi: faqat shikoyatda, boshqa holatda bo'sh ro'yxat.
   "mahsulot": sifati, ta'mi, hidi, o'lchami, tarkibi, pishgani, qadog'i. "yetkazish": kech keldi, kelmadi, manzil adashdi, haydovchi, yo'lda erib yoki buzilib kelgani.
