@@ -249,6 +249,11 @@ def yangimi(ch):
     return bool(ch.get("yangi_mijoz")) and ch.get("zakaz_soni", 0) <= 1
 
 
+def noaniqmi(z):
+    return any(m["nomi"].strip() in ("", "?") or not m["miqdor"].strip() for m in z["mahsulotlar"]) or bool(
+        z.get("shubha") and re.search(r"noaniq|aytilmagan|aniqlash|\byoki\b|\?", z["izoh"].lower()))
+
+
 def jami_matni(z, karta):
     """Jami narx. Mijozning kelishilgan narxi bilinmasa, ro'yxat narxida taxminan."""
     if z.get("jami"):
@@ -973,6 +978,8 @@ class Lichka:
             await self.ai_ogoh(e, bot)
             await self.guruhga_yoz(bot, ch, ("⚠️ Buni odam o'qisin, AI javob bermadi\n👤 " + ch["ism"] + (
                 f" (@{ch['username']})" if ch.get("username") else "") + "\n\n" + self.oxirgi_matn(ch))[:4000])
+            if self.topshiriq_id:
+                await self.sotuvga(bot, ch, self.murojaat("⚡ Mijozga javob bering, bot o'qiy olmadi", ch, {}))
             ch["kutmoqda"] = False
             return self.saqla()
 
@@ -1032,6 +1039,10 @@ class Lichka:
         menejer_shu_yerda = self.menejer_yozyapti(ch)
         # Mijoz guruhida bot faqat zakazga javob beradi, odamlar orasidagi gapga aralashmaydi.
         aralashmasin = ch.get("guruh") and holat in ("zakaz_emas", "savol")
+        if holat in ("yangi_zakaz", "zakaz_ozgardi") and self.topshiriq_id and ch.get("zakaz") and ch["zakaz"] != joriy and not yangimi(ch) \
+                and not (ch.get("guruh") and (ch.get("karta") or {}).get("javob_beradi")) and noaniqmi(ch["zakaz"]):
+            # Doimiy mijozdan so'ralmaydi, bot o'zi hal qilolmaganini sotuvchilar aniqlaydi.
+            await self.sotuvga(bot, ch, self.murojaat("⚡ Zakazni aniqlashtiring", ch, {"mazmun": ch["zakaz"]["izoh"]}))
         tayyor = (ch.get("karta") or {}).get("tayyor_javob", "")
         if ch.get("guruh") and tayyor and sodda(tayyor) in sodda(n["javob"]):
             # Rahbar shu guruhda faqat shu bitta gapni aytishga ruxsat bergan. Vaqtini odam aytadi, shuning uchun sotuvchilarga ham xabar boradi.
@@ -1181,8 +1192,10 @@ class Lichka:
     def murojaat(self, sarlavha, ch, n):
         """Sotuvchilarga tushadigan muammo yoki savol: kim, nima bo'lgani va mijozning o'z gapi."""
         nomi = ((ch.get("karta") or {}).get("nomi") or ch["ism"]) + (f" (@{ch['username']})" if ch.get("username") else "")
+        if ch.get("guruh") and (ch.get("zakaz") or {}).get("mijoz"):
+            nomi = ch["zakaz"]["mijoz"]  # tarmoqda qaysi filial ekani muhim
         mazmun, gap = (n.get("mazmun") or "").strip(), (n.get("mijoz_gapi") or "").strip() or self.oxirgi_matn(ch)
-        q = [sarlavha, "", f"Mijoz: {nomi}"] + ([f"{sarlavha.split()[-1]}: {mazmun}"] if mazmun else []) + [f"Mijoz xabari: “{gap}”"]
+        q = [sarlavha, "", f"Mijoz: {nomi}"] + ([f"{'Izoh' if sarlavha.startswith('⚡') else sarlavha.split()[-1]}: {mazmun}"] if mazmun else []) + [f"Mijoz xabari: “{gap}”"]
         return "\n".join(q)[:3500]
 
     async def shikoyatga(self, bot, ch, matn, fayllar=(), turlar=()):

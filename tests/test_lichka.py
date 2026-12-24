@@ -1007,3 +1007,19 @@ def test_ruscha_qabul_javobi():
     zz["yetkazish"] = (L.hozir() - L.timedelta(days=3)).strftime("%d.%m")
     assert "Доставим" not in L.qabul_matni(dict(zakaz=zz, karta=dict(k, yopiq=[]), asl="Додо 6 Новза"), "yangi_zakaz")
     print(x)
+
+
+def test_noaniq_zakaz_sotuvchilarga_topshiriq(s):
+    async def f():
+        s.l.topshiriq_id = -55
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="Yuborildi", zakaz=z(shubha=True, izoh="5 yoki 50 kg", mahsulotlar=[{"nomi": "Donar", "miqdor": ""}])),
+                       dict(holat="yangi_zakaz", javob="Yuborildi", zakaz=z(shubha=True, izoh="taksi")), RuntimeError("x")]
+        s.l.d["chatlar"][KALIT] = dict(tarix=[], zakaz=None, karta={"nomi": "Bek"}, yangi_mijoz=False)
+        def top(): return [a.args[1] for a in s.bot.send_message.call_args_list if a.args[0] == -55]
+        await s.l.xabar(m("5 kilo"), s.c); await asyncio.sleep(.08)
+        assert len(top()) == 1 and "Zakazni aniqlashtiring" in top()[0] and "5 yoki 50 kg" in top()[0]
+        await s.l.xabar(m("20 kg donar"), s.c); await asyncio.sleep(.08)
+        assert len(top()) == 1  # aniq zakaz bezovta qilmaydi
+        await s.l.xabar(m("salom"), s.c); await asyncio.sleep(.08)
+        assert len(top()) == 2
+    yur(f)
