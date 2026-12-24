@@ -312,20 +312,37 @@ def zakaz_matni(ch, sarlavha=""):
 OYLAR = "yanvar fevral mart aprel may iyun iyul avgust sentabr oktabr noyabr dekabr".split()
 
 
+OYLAR_RU = "января февраля марта апреля мая июня июля августа сентября октября ноября декабря".split()
+
+
+def ruschami(matn):
+    return len(re.findall("[а-яё]", matn.lower())) > len(re.findall("[a-z]", matn.lower())) and not re.search("[ўқғҳ]", matn.lower())
+
+
 def qabul_matni(ch, holat):
     """Mijozlar guruhida zakazga javob. Saqlangan zakazdan tuziladi: guruhga tushgani bilan mijozga aytilgani farq qilmasin."""
     z, k = ch["zakaz"], ch.get("karta") or {}
-    filial = filial_andozasi(z, k)
-    if not filial or z.get("shubha") or any(m["nomi"].strip() in ("", "?") or not m["miqdor"] for m in z["mahsulotlar"]):
-        return "Assalomu alaykum! Xabaringizni oldik, hozir aniqlashtirib javob beramiz. Rahmat!"
-    vaqt = "Yetkazish vaqtini hozir aniqlashtirib aytamiz."
-    x = re.fullmatch(r"(\d\d)\.(\d\d) (.+)", z["yetkazish"].strip())
-    if x and x[3] == k.get("odatiy_vaqt") and f"{x[1]}.{x[2]}" not in k.get("yopiq", []) and 0 < int(x[2]) <= 12:
-        bugun = hozir()
-        kun = {bugun.strftime("%d.%m"): "bugun, ", (bugun + timedelta(days=1)).strftime("%d.%m"): "ertaga, "}.get(f"{x[1]}.{x[2]}", "")
-        vaqt = f"🚚 {kun}{int(x[1])}-{OYLAR[int(x[2]) - 1]} kuni soat {x[3].split('-')[-1]} gacha yetkazib beramiz.".replace("🚚 b", "🚚 B").replace("🚚 e", "🚚 E")
-    return "\n".join([f"Assalomu alaykum! Zakazingiz {'yangilandi' if holat == 'zakaz_ozgardi' else 'qabul qilindi'} ✅", "",
-                      f"📍 {z['mijoz']}", *(f"🍗 {m['nomi']}: {m['miqdor']}" for m in z["mahsulotlar"]), vaqt, "", "Bizni tanlaganingiz uchun rahmat! 🤝"])
+    ru, lugat = bool(k.get("ru")) and ruschami(ch.get("asl", "")), k.get("ru") or {}
+    if not filial_andozasi(z, k) or z.get("shubha") or any(m["nomi"].strip() in ("", "?") or not m["miqdor"] for m in z["mahsulotlar"]):
+        return ("Здравствуйте! Ваше сообщение получили, сейчас уточним и ответим. Спасибо!" if ru else
+                "Assalomu alaykum! Xabaringizni oldik, hozir aniqlashtirib javob beramiz. Rahmat!")
+    vaqt = "🚚 Время доставки сейчас уточним и сообщим." if ru else "🚚 Yetkazish vaqtini hozir aniqlashtirib aytamiz."
+    x, bugun = re.match(r"(\d\d)\.(\d\d)(?:\s+(.+))?$", z["yetkazish"].strip()), hozir()
+    if x and 0 < int(x[2]) <= 12 and 0 < int(x[1]) <= 31 and f"{x[1]}.{x[2]}" not in k.get("yopiq", []) and (k.get("faqat_kun") or x[3] == k.get("odatiy_vaqt")):
+        ertaga = f"{x[1]}.{x[2]}" == (bugun + timedelta(days=1)).strftime("%d.%m")
+        shu_kun = f"{x[1]}.{x[2]}" == bugun.strftime("%d.%m")
+        kun, oy, soat = int(x[1]), int(x[2]) - 1, "" if k.get("faqat_kun") else x[3].split("-")[-1]
+        otgan = not shu_kun and 0 < (bugun.month * 31 + bugun.day) - ((oy + 1) * 31 + kun) < 180
+        if not otgan and not (shu_kun and k.get("faqat_kun") and bugun.hour >= 8):  # mashinalar soat 8 da chiqib ketadi
+            vaqt = (f"🚚 Доставим {'завтра, ' if ertaga else 'сегодня, ' if shu_kun else ''}{kun} {OYLAR_RU[oy]}{f' до {soat}' if soat else ''}." if ru else
+                    f"🚚 {'Ertaga, ' if ertaga else 'Bugun, ' if shu_kun else ''}{kun}-{OYLAR[oy]} kuni {f'soat {soat} gacha ' if soat else ''}yetkazib beramiz.")
+    if ru:
+        q = [f"Здравствуйте! Ваш заказ {'обновлён' if holat == 'zakaz_ozgardi' else 'принят'} ✅", "", f"📍 {lugat.get(z['mijoz'], z['mijoz'])}",
+             *(f"▫️ {lugat.get(m['nomi'], m['nomi'])}: {re.sub('kg', 'кг', m['miqdor'])}" for m in z["mahsulotlar"]), vaqt, "", "Спасибо, что выбираете нас! 🤝"]
+    else:
+        q = [f"Assalomu alaykum! Zakazingiz {'yangilandi' if holat == 'zakaz_ozgardi' else 'qabul qilindi'} ✅", "", f"📍 {z['mijoz']}",
+             *(f"▫️ {m['nomi']}: {m['miqdor']}" for m in z["mahsulotlar"]), vaqt, "", "Bizni tanlaganingiz uchun rahmat! 🤝"]
+    return "\n".join(q)
 
 
 LINK_NUQTA = (  # xarita linkidagi nuqta: Google va rtext "kenglik,uzunlik", Yandex ll/pt/point "uzunlik,kenglik"
@@ -1026,10 +1043,11 @@ class Lichka:
             matn = ""
             if holat in ("yangi_zakaz", "zakaz_ozgardi") and ch.get("zakaz") and ch["zakaz"] != joriy:
                 matn = qabul_matni(ch, holat)
-                if "aniqlashtirib" in matn:  # va'da qilingan aniqlik odamga ham yetsin
+                if "aniqlashtirib" in matn or "уточним" in matn:  # va'da qilingan aniqlik odamga ham yetsin
                     await self.sotuvga(bot, ch, self.murojaat("⚡ Aniqlashtirib, guruhda javob bering", ch, {}))
             elif holat == "zakaz_bekor":
-                matn = "Xo'p bo'ladi, zakazingiz bekor qilindi. Kerak bo'lsa, yozing, xizmatingizdamiz!"
+                matn = ("Хорошо, заказ отменён. Если понадобится, пишите, всегда рады помочь!" if (ch.get("karta") or {}).get("ru") and
+                        ruschami(self.oxirgi_matn(ch)) else "Xo'p bo'ladi, zakazingiz bekor qilindi. Kerak bo'lsa, yozing, xizmatingizdamiz!")
             elif holat in ("savol", "shikoyat"):
                 matn = n["javob"].strip()
             if matn and not menejer_shu_yerda and not ch["kutmoqda"] and not ch.get("jim"):
@@ -1760,7 +1778,7 @@ class Lichka:
             yangi = json.loads(bytes(await f.download_as_bytearray()).decode("utf-8"))
             yangi = {str(int(k)): {a: str(v[a]) for a in ("nomi", "manzil", "telefon", "izoh") if v.get(a)}
                      | ({"lokatsiya": [float(x) for x in v["lokatsiya"]]} if v.get("lokatsiya") else {})
-                     | {a: True for a in ("eski", "guruhga", "javob_beradi", "asl_matn") if v.get(a)} | {a: v[a] for a in ("andoza", "odatiy_vaqt", "tayyor_javob", "yopiq") if v.get(a)}
+                     | {a: True for a in ("eski", "guruhga", "javob_beradi", "asl_matn", "faqat_kun") if v.get(a)} | {a: v[a] for a in ("andoza", "odatiy_vaqt", "tayyor_javob", "yopiq", "ru") if v.get(a)}
                      | ({"filiallar": {str(n): [float(x) for x in p] for n, p in v["filiallar"].items()}} if v.get("filiallar") else {})
                      for k, v in yangi.items()}
         except Exception:

@@ -993,3 +993,17 @@ def test_ai_puli_tugasa_adminga_bir_marta(s):
         a = [x for x in s.bot.send_message.call_args_list if x.args[0] == ADMIN and "puli tugadi" in x.args[1]]
         assert len(a) == 1 and len(guruh(s)) == 2
     yur(f)
+
+
+def test_ruscha_qabul_javobi():
+    ertaga = L.hozir() + L.timedelta(days=1)
+    k = dict(andoza={"Novza": "x"}, faqat_kun=True, yopiq=[], ru={"Dodo 6 Novza": "Додо 6 Новза", "Mitbol": "Митболы"})
+    zz = dict(z(mijoz="Dodo 6 Novza", yetkazish=ertaga.strftime("%d.%m") + " 10:00-14:00", mahsulotlar=[{"nomi": "Mitbol", "miqdor": "40 kg"}]))
+    x = L.qabul_matni(dict(zakaz=zz, karta=k, asl="Здравствуйте Додо 6 Новза Митболы 40кг"), "yangi_zakaz")
+    assert "Ваш заказ принят ✅" in x and "📍 Додо 6 Новза" in x and "▫️ Митболы: 40 кг" in x and "Доставим завтра, " in x and "14:00" not in x
+    assert "qabul qilindi" in L.qabul_matni(dict(zakaz=zz, karta=k, asl="Dodo 6 Novza mitbol 40 kg"), "yangi_zakaz")
+    k["yopiq"] = [ertaga.strftime("%d.%m")]
+    assert "уточним" in L.qabul_matni(dict(zakaz=zz, karta=k, asl="Додо 6 Новза"), "yangi_zakaz")
+    zz["yetkazish"] = (L.hozir() - L.timedelta(days=3)).strftime("%d.%m")
+    assert "Доставим" not in L.qabul_matni(dict(zakaz=zz, karta=dict(k, yopiq=[]), asl="Додо 6 Новза"), "yangi_zakaz")
+    print(x)
