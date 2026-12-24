@@ -1020,13 +1020,25 @@ class Lichka:
             ch["oldingi"] = ch["zakaz"] or ch.get("oldingi")
             ch.update(zakaz=n["zakaz"], zakaz_vaqt=hozir().isoformat(), guruh_msg=None, tahrirlar=[],
                       asl=self.oxirgi_matn(ch), zakaz_soni=ch.get("zakaz_soni", 0) + 1)
-            if self.guruhda_bor(ch):
+            ch["takror"] = self.guruhda_bor(ch)
+            if ch["takror"]:
+                ru = ruschami(self.oxirgi_matn(ch))
+                n["javob"] = "Спасибо! Ваш заказ уже принят в группе ✅" if ru else "Rahmat! Zakazingiz guruhda qabul qilingan ✅"
+                if ch["zakaz"]["izoh"].strip():
+                    n["javob"] += " Вашу просьбу передали отделу продаж." if ru else " Iltimosingizni sotuv bo'limiga yetkazdim."
+                n["ovozli_javob"] = ""
                 if ch["zakaz"]["izoh"].strip() and self.topshiriq_id:
                     await self.sotuvga(bot, ch, self.murojaat("⚡ Zakaz guruhda bor, lichkada qo'shimcha yozdi", ch, {"mazmun": ch["zakaz"]["izoh"]}))
             elif KECHIK_SOAT[0] <= hozir().hour < KECHIK_SOAT[1]:
                 self.kechiktir(kalit, ch, bot)
             else:
                 await self.guruhga(kalit, ch, bot)
+        elif ch.get("takror") and (holat == "zakaz_bekor" or holat == "zakaz_ozgardi" and n["zakaz"]["mahsulotlar"] and n["zakaz"] != joriy):
+            # Zakazning o'zi guruhda turibdi: uni bot ikkinchi joydan o'zgartirmaydi, sotuvchilar hal qiladi.
+            await self.sotuvga(bot, ch, self.murojaat("⚡ Guruhdagi zakazini lichkada " + (
+                "bekor qildi" if holat == "zakaz_bekor" else "o'zgartirdi"), ch, {}))
+            ch["zakaz"] = None if holat == "zakaz_bekor" else n["zakaz"]
+            ch["takror"] = holat != "zakaz_bekor"
         elif holat == "zakaz_ozgardi" and n["zakaz"]["mahsulotlar"] and n["zakaz"] != joriy:
             ch["zakaz"] = n["zakaz"]
             yangi_matn = self.oxirgi_matn(ch)
@@ -1064,7 +1076,7 @@ class Lichka:
         # Mijoz guruhida bot faqat zakazga javob beradi, odamlar orasidagi gapga aralashmaydi.
         aralashmasin = ch.get("guruh") and holat in ("zakaz_emas", "savol")
         if holat in ("yangi_zakaz", "zakaz_ozgardi") and self.topshiriq_id and ch.get("zakaz") and ch["zakaz"] != joriy and not yangimi(ch) \
-                and not (ch.get("guruh") and (ch.get("karta") or {}).get("javob_beradi")) and noaniqmi(ch["zakaz"]) and not self.guruhda_bor(ch):
+                and not (ch.get("guruh") and (ch.get("karta") or {}).get("javob_beradi")) and noaniqmi(ch["zakaz"]) and not ch.get("takror"):
             # Doimiy mijozdan so'ralmaydi, bot o'zi hal qilolmaganini sotuvchilar aniqlaydi.
             await self.sotuvga(bot, ch, self.murojaat("⚡ Zakazni aniqlashtiring", ch, {"mazmun": ch["zakaz"]["izoh"]}))
         tayyor = (ch.get("karta") or {}).get("tayyor_javob", "")
@@ -1216,7 +1228,7 @@ class Lichka:
     def murojaat(self, sarlavha, ch, n):
         """Sotuvchilarga tushadigan muammo yoki savol: kim, nima bo'lgani va mijozning o'z gapi."""
         nomi = ((ch.get("karta") or {}).get("nomi") or ch["ism"]) + (f" (@{ch['username']})" if ch.get("username") else "")
-        if ch.get("guruh") and (ch.get("zakaz") or {}).get("mijoz"):
+        if (ch.get("guruh") or ch.get("takror")) and (ch.get("zakaz") or {}).get("mijoz"):
             nomi = ch["zakaz"]["mijoz"]  # tarmoqda qaysi filial ekani muhim
         mazmun, gap = (n.get("mazmun") or "").strip(), (n.get("mijoz_gapi") or "").strip() or self.oxirgi_matn(ch)
         q = [sarlavha, "", f"Mijoz: {nomi}"] + ([f"{'Izoh' if sarlavha.startswith('⚡') else sarlavha.split()[-1]}: {mazmun}"] if mazmun else []) + [f"Mijoz xabari: “{gap}”"]

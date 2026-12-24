@@ -1038,6 +1038,11 @@ def test_guruhdagi_zakaz_lichkada_takrorlansa(s):
         assert joylar.count(-55) == 1 and s.l.guruh_id not in joylar
         ch = s.l.d["chatlar"][KALIT]
         assert not ch["yangi_mijoz"] and ch["karta"]["nomi"] == "Dodo"
+        assert any("guruhda qabul qilingan" in str(a) for a in s.bot.send_message.call_args_list)
+        s.ai.navbat.insert(0, dict(holat="zakaz_bekor", javob="Xo'p", zakaz=z()))
+        await s.l.xabar(m("bekor qiling"), s.c); await asyncio.sleep(.08)
+        joylar = [a.args[0] for a in s.bot.send_message.call_args_list]
+        assert joylar.count(-55) == 2 and s.l.guruh_id not in joylar  # guruhdagi zakazni odam bekor qiladi
         await s.l.xabar(m("yana 777 kg"), s.c); await asyncio.sleep(.08)
         assert s.l.guruh_id in [a.args[0] for a in s.bot.send_message.call_args_list]
     yur(f)
