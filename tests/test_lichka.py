@@ -355,7 +355,7 @@ def test_imzo_kuzatuv_va_orgatish(s):
     async def f():
         s.ai.navbat = [dict(holat="zakaz_emas", javob="Narxi 80 ming", zakaz=z()), dict(holat="zakaz_emas", javob="Салом, қанча керак?", zakaz=z())]
         await s.l.xabar(m("narxi qancha"), s.c); await asyncio.sleep(.1)
-        assert mijoz(s)[0].args[1].startswith("Narxi 80 ming") and "sun'iy intellekt" in mijoz(s)[0].args[1]
+        assert mijoz(s)[0].args[1].startswith("Narxi 80 ming") and mijoz(s)[0].args[1].endswith("🤖 Meat House virtual sotuv menejeri")
         k = [a for a in s.bot.send_message.call_args_list if a.args[0] == ADMIN]
         assert "narxi qancha" in k[0].args[1] and "Narxi 80 ming" in k[0].args[1]
         mid = int(next(iter(s.l.d["kuzatuv"])))
