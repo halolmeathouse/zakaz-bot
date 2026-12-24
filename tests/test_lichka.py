@@ -864,3 +864,24 @@ def test_shikoyat_muammolar_bolimiga(s):
             f = s.bot.send_photo.call_args
             assert f.args == (kutilgan[0], "R") and f.kwargs["message_thread_id"] == kutilgan[1]
     yur(f)
+
+
+def test_oldingi_zakaz_aiga_boradi(s):
+    def javob(nomi, holat="yangi_zakaz"):
+        return {"holat": holat, "javob": "", "mazmun": "", "zakaz": z(mahsulotlar=[{"nomi": nomi, "miqdor": "5 kg"}])}
+
+    async def f():
+        s.ai.navbat = [javob("Achchiq strips"), javob("Donar 50/50"), javob("Donar 60/40")]
+        ch = None
+        for i in range(3):
+            await s.l.xabar(m(f"zakaz {i}"), s.c)
+            await asyncio.sleep(0.15)
+            ch = s.l.d["chatlar"][KALIT]
+            if i == 0:
+                ch["zakaz_vaqt"] = "2026-01-01T10:00:00+05:00"  # eskirgan zakaz endi joriy emas, oldingi
+        savollar = [str(k["messages"][1]) for k in s.ai.sorov]
+        assert "Oldingi zakaz: yoq" in savollar[0]
+        assert "Joriy zakaz: yoq" in savollar[1] and "Achchiq strips" in savollar[1].split("Oldingi zakaz: ")[1]
+        assert "Achchiq strips" in savollar[2].split("Oldingi zakaz: ")[1]
+        assert ch["oldingi"]["mahsulotlar"][0]["nomi"] == "Donar 50/50"
+    yur(f)

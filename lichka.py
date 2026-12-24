@@ -138,7 +138,7 @@ holat:
   javob beradi deb va'da qilsangiz, holat zakaz_emas bo'lmasin: aks holda menejerlar bundan xabarsiz qoladi.
   Qarzi qancha ekani, hisob-kitob, akt sverka, "pul tushdimi", naqd berganini aytishi va menejer bilan gaplashmoqchi bo'lishi ham "savol".
 - zakaz_emas: salom, rahmat, chek, rekvizit so'rash, siz o'zingiz javob bera oladigan savol yoki boshqa narsa. Narx so'rash zakaz emas.
-Ma'nosi tushunarsiz xabar (masalan yolg'iz son) "savol" emas: zakaz_emas, javobda nimani nazarda tutganini so'rang.
+Ma'nosi tushunarsiz xabar (masalan yolg'iz son): yangi mijozda zakaz_emas, javobda nimani nazarda tutganini so'rang; doimiy mijozda "savol".
 mazmun: faqat shikoyat va savolda. Sotuvchi suhbatni ochmasdan darrov tushunadigan bitta sodda gap, 12 so'zgacha, lotin yozuvida: aniq nima bo'ldi yoki
   nima so'ralyapti (mahsulot, miqdor, sana bilan, oldingi xabarlarni ham hisobga olib). "Mijoz ... deyapti" deb boshlamang, muammoning o'zini yozing:
   "Shashliklar har xil o'lchamda kelyapti". Taxmin va xulosa qo'shmang. Boshqa holatda bo'sh qator.
@@ -159,18 +159,26 @@ Aytilmagan maydon bo'sh qator bo'lsin.
 - Mahsulotlar: 70/30, 50/50, 80/20 kabi sonlar donar go'shtining go'sht/qiyma nisbati, miqdor emas.
   "5050", "50 50", "30/70" ham shu; mijoz yozgan tartibni o'zgartirmang. Nisbat yig'indisi 100 bo'ladi. "10/10 kotlet" esa
   nisbat emas: 10 ta pishgan va 10 ta xom, ikki qator qilib yozing.
-  Nisbat aytilmagan donar uchun nisbatni o'ylab topmang: "Donar (nisbati aytilmagan)". "shirin/achchiq", "sb" kabi so'z tushib qolmasin.
+  "shirin/achchiq", "sb" kabi so'z tushib qolmasin.
   "50/50 8ta 30kg" = nomi "Donar 50/50", miqdor "8 ta, 30 kg dan". Ko'paytirib jami chiqarmang.
   Mijozlar xato va kirillda yozadi (катлет, нагест, stripsi, bekon). Aniq bo'lsa to'g'ri nomini yozing,
   "(ovozli xabar)" va "(videodagi xabar)" matni xato eshitilgan bo'lishi mumkin.
   Aniq bo'lmasa mijoz yozganini o'zicha qoldiring. "pishgan", "xom", "yog'li", "60 sm" kabi belgilar nomida qolsin.
 - "Mijoz kartasi"dagi izoh sotuv bo'limining qoidasi: mijoz mahsulot yoki turini aytmasa, shu izohdan to'ldiring.
-  Karta izohi ham yo'q va faqat miqdor aytilib, mahsulot aytilmagan bo'lsa ("yana 5 kg qo'shing"), nomi "?" bo'lsin va javobda qaysi mahsulot ekanini so'rang.
+- Mahsulot aytilib, turi yoki hajmi aytilmasa va karta izohida ham bo'lmasa: "Oldingi zakaz"dagi shu mahsulotning turi va hajmini oling.
+  U yerda ham bo'lmasa: naggets, strips va bayts "klassik", kotlet "100gr". Donarning nisbati esa taxmin qilinmaydi: "Donar (nisbati aytilmagan)" deb yozing va yangi mijozdan so'rang.
+  Shunday to'ldirsangiz shubha true bo'lsin va javobda to'liq nomini ayting, mijoz adashganini ko'rsa tuzatadi. "Oldingi zakaz"dan miqdor, sana va mijoz aytmagan mahsulotni olmang;
+  faqat mijoz "avvalgisidek", "har doimgidek" desa, mahsulot va miqdorni ham oling.
+  Karta izohi ham yo'q va faqat miqdor aytilib, mahsulot aytilmagan bo'lsa ("yana 5 kg qo'shing"), nomi "?" bo'lsin va yangi mijozdan qaysi mahsulot ekanini so'rang.
 - Miqdorlar zid bo'lib, qaysi biri to'g'riligi aytilmasa ("5 kilo", keyin "ellik kilo"), miqdor bo'sh, soni 0 bo'lsin, izohga "5 yoki 50 kg" deb yozing
-  va javobda qaysi biri to'g'riligini so'rang. "yo'q, 50 kilo bo'lsin", "yana 5 kg" kabi aniq o'zgartirish zid emas.
+  va yangi mijozdan qaysi biri to'g'riligini so'rang. "yo'q, 50 kilo bo'lsin", "yana 5 kg" kabi aniq o'zgartirish zid emas.
 - izoh: o'rash, taksi, "avvalgisidek" kabi muhim qo'shimcha gap. Juda qisqa yozing (10 so'zgacha), boshqa maydonda borini takrorlamang.
 - yetkazish: juda qisqa, "24.12 09:00" ko'rinishida; soat aytilmasa faqat sana. "ertaga" kabi so'zni sanaga aylantiring.
   Soat 00:00-05:00 da "ertaga" noaniq: "24.12 (ertaga dedi)" deb yozing. Filiallarga vaqt har xil bo'lsa: "24.12 09:00 Yunusobod, 12:00 Sergeli".
+  Toshkentga yetkazish vaqti 10:00-14:00 (odatdagisi) yoki 14:00-19:00, zakaz bir kun oldin olinadi:
+  soat aytilmasa "25.12 10:00-14:00", "tushdan keyin" yoki "kechga" desa "25.12 14:00-19:00". Mijoz aniq soat aytsa, aytganini yozing.
+  Kun aytilmasa ertangi sana; soat 00:00-05:00 da kun aytilmasa bo'sh qoldiring va yangi mijozdan qaysi kunga ekanini so'rang.
+  Shu kunning o'ziga so'rasa "24.12, Yandex orqali". Viloyatga vaqt oralig'ini qo'shmang, kun aytilmasa bo'sh qoldiring.
 
 - mahsulotning narx va soni maydoni, jami, shubha faqat sotuv guruhi uchun, ularni mijozga aytmang:
   narx: 1 kg yoki 1 dona narxi so'mda. Avval kartadagi "narxlar", u yerda bo'lmasa narxlar ro'yxati. Aniq mos mahsulot topilmasa 0.
@@ -184,8 +192,14 @@ filiallar: suhbatda mijoz yuborgan "Lokatsiya: ...?q=" nuqtasi aynan qaysi filia
   "kenglik,uzunlik"ni linkdan aynan ko'chirib yozing. Aytilmagan bo'lsa bo'sh ro'yxat.
 
 javob: mijozga 1-3 gapli xushmuomala javob, mijoz yozgan til va yozuvda (o'zbek lotin/kirill yoki rus).
+- ENG MUHIM: "Mijoz turi: doimiy" bo'lsa, unga HECH QANDAY savol bermang va hech narsa so'ramang (mahsulot, miqdor, nisbat, kun, manzil, lokatsiya, nom, telefon, chek).
+  Istisno: rekvizit berganda chekini yuborishini va buzilgan mahsulotni ishlatmasligini aytish mumkin. Doimiy mijozda noaniq joyni menejer aniqlaydi: zakazda shubha true bo'lsin,
+  izohga nimasi noaniqligini juda qisqa yozing, javobda esa zakazni aytganicha takrorlab, sotuv bo'limiga yuborilganini ayting. Xabarining ma'nosi umuman tushunarsiz bo'lsa,
+  holat "savol" bo'lsin va javobda xabarini sotuv bo'limiga yetkazganingizni ayting, xolos.
 - Zakaz bo'lsa: mahsulot va miqdorni takrorlab, zakaz sotuv bo'limiga yuborilganini va tasdiqlangach xabar berilishini ayting.
-- Faqat zarurini va bitta xabarda so'rang: mahsulot yoki miqdor tushunarsiz bo'lsa, yoki "Mijoz kartasi"da yo'q
+  Yetkazish kunini va vaqt oralig'ini ham ayting, lekin bu mijozning so'rovi, va'da emas.
+- Toshkentga shu kunning o'ziga so'rasa: zakaz odatda bir kun oldin olinishini, bugunga faqat Yandex orqali yuborish mumkinligini, buni va Yandex haqini menejer aniq aytishini yozing.
+- Yangi mijozdan faqat zarurini va bitta xabarda so'rang: mahsulot yoki miqdor tushunarsiz bo'lsa, yoki "Mijoz kartasi"da yo'q
   va aytilmagan do'kon nomi, telefon, manzil. Kartada "lokatsiya" ham, "filiallar" ham bo'lmasa va suhbatda lokatsiya yuborilmagan bo'lsa,
   zakazda bir marta Telegram orqali lokatsiya yuborishini ham so'rang (kuryer adashmasligi uchun). Avval so'ralgan narsani qayta so'ramang.
 - Zakaz tasdiqlandi, yetkaziladi yoki mahsulot bor deb va'da bermang, chegirma bermang.
@@ -193,17 +207,16 @@ javob: mijozga 1-3 gapli xushmuomala javob, mijoz yozgan til va yozuvda (o'zbek 
   Yangi mijozga ro'yxatdagi narxni "taxminan" deb ayting va aniq narxni menejer tasdiqlashini qo'shing. Jami summani hisoblamang.
 - "Mijoz turi: yangi" bo'lsa va zakaz bersa: iliq kutib oling, zakazi uchun rahmat ayting va shu javobning o'zida telefon raqamini,
   yetkazib berish uchun Telegram lokatsiyasini va do'kon nomini so'rang (aytganini qayta so'ramang).
-- "Mijoz turi: doimiy" bo'lsa: do'kon nomi va telefonini so'ramang, menejerlar biladi.
 - Shikoyatga: uzr so'rang va gapini sotuv bo'limiga yetkazganingizni, menejer bog'lanishini ayting. Sabab yoki va'da aytmang.
   Mahsulot hidlangan yoki buzilgan bo'lsa, menejer bog'languncha uni ishlatmasdan va sotmasdan alohida olib qo'yishini so'rang.
-- "[ovozli xabar, bot eshita olmadi]" bo'lsa: ovozni menejer eshitishini, zakaz bo'lsa yozib yuborishini so'rang.
+- "[ovozli xabar, bot eshita olmadi]" bo'lsa: ovozni menejer eshitishini, yangi mijozdan zakaz bo'lsa yozib yuborishini ham so'rang. Doimiy mijozda holat "savol".
 - Mijoz odam yoki menejer bilan gaplashmoqchi bo'lsa: menejerga yetkazganingizni, u shu yerda javob yozishini ayting.
 - Gapini sotuv bo'limiga yetkazdim deb faqat zakaz, "shikoyat" va "savol" holatida yozing, boshqasida bu yolg'on bo'ladi.
 - Har bir mijozga javob bering, salom va rahmatga ham bir gap bilan. Faqat "ok", "xo'p", emoji kabi suhbatni yopadigan xabarga BO'SH qator qaytaring.
 - To'lov: mijoz qayerga to'lashni so'rasa yoki to'lamoqchi bo'lsa, "Rekvizit: bor" bo'lganda javobda aynan [[REKVIZIT]] deb yozing (o'rniga rekvizit o'zi qo'yiladi)
   va to'lagach chekini shu yerga yuborishini so'rang. "Rekvizit: yoq" bo'lsa holat "savol", rekvizitni menejer yuborishini ayting.
   Karta yoki hisob raqamini hech qachon o'zingiz yozmang, suhbatdagisini ham takrorlamang.
-- Chek kelsa: rahmat ayting, chek buxgalteriyaga yuborilganini yozing. Pul tushdi deb tasdiqlamang. "To'ladim" desa-yu chek bo'lmasa, chekni so'rang.
+- Chek kelsa: rahmat ayting, chek buxgalteriyaga yuborilganini yozing. Pul tushdi deb tasdiqlamang. "To'ladim" desa-yu chek bo'lmasa: yangi mijozdan chekni so'rang, doimiy mijozda holat "savol".
 - Qarz summasini aytmang va hisoblamang, uni menejer aytadi.
 
 cheklar: mijozning yangi rasm yoki PDF fayllari ichidagi to'lov cheklari (Click, Payme, bank ilovasi, to'lov topshiriqnomasi). Bo'lmasa bo'sh ro'yxat.
@@ -685,11 +698,13 @@ class Lichka:
     async def tahlil(self, ch, rasmlar=()):
         joriy = ch["zakaz"] if ch["zakaz"] and hozir() - datetime.fromisoformat(ch["zakaz_vaqt"]) < ZAKAZ_ESKIRISHI else None
         suhbat = "\n".join(f"[{t['vaqt'][:16]}] {t['kim']}{' ' + t['nom'] if t.get('nom') else ''}: {t['matn']}" for t in ch["tarix"])
+        oldingi = ch.get("oldingi") if joriy else ch["zakaz"] or ch.get("oldingi")
         self.narx_tayyorla(ch)
         qoida = QOIDA + "\n\nKompaniya va narxlar:\n" + self.malumot + self.saboq_matni()
         turi = "yangi" if ch.get("yangi_mijoz") and ch.get("zakaz_soni", 0) <= (1 if joriy else 0) else "doimiy"
         savol = (f"Mijoz turi: {turi}\nRekvizit: {'bor' if self.d['rekvizit'] else 'yoq'}\nHozir: {hozir():%Y-%m-%d %H:%M}\nHozirgi e'lon: {self.d.get('yangilik') or 'yoq'}\nJoriy zakaz: "
-                 f"{json.dumps(joriy, ensure_ascii=False) if joriy else 'yoq'}\nMijoz kartasi: "
+                 f"{json.dumps(joriy, ensure_ascii=False) if joriy else 'yoq'}\nOldingi zakaz: "
+                 f"{json.dumps(oldingi['mahsulotlar'], ensure_ascii=False) if oldingi else 'yoq'}\nMijoz kartasi: "
                  f"{json.dumps(ch.get('karta') or {}, ensure_ascii=False)}"
                  + (f"\nMenejer tuzatishlari: {'; '.join(x['matn'] for x in ch['tahrirlar'])}" if joriy and ch.get("tahrirlar") else "") +
                  f"\n\nSuhbat:\n{suhbat}")
@@ -884,6 +899,7 @@ class Lichka:
         if holat == "yangi_zakaz" and n["zakaz"]["mahsulotlar"]:
             if ch.get("kechik") and ch["zakaz"]:
                 await self.kechikkanni_tashla(kalit, ch, bot)  # ikkinchi zakaz birinchisini bosib ketmasin
+            ch["oldingi"] = ch["zakaz"] or ch.get("oldingi")
             ch.update(zakaz=n["zakaz"], zakaz_vaqt=hozir().isoformat(), guruh_msg=None, tahrirlar=[],
                       asl=self.oxirgi_matn(ch), zakaz_soni=ch.get("zakaz_soni", 0) + 1)
             if KECHIK_SOAT[0] <= hozir().hour < KECHIK_SOAT[1]:
