@@ -740,8 +740,8 @@ class Lichka:
         return self.d["tasdiq"].get(str(msg_id), {}).get("chat", self.guruh_id)
 
     def pauzada(self, ch):
-        """Kartasida "guruhga" belgisi bor mijozning zakazi pauzada ham sotuv guruhiga tushadi."""
-        return bool(self.d.get("pauza")) and not (ch.get("karta") or {}).get("guruhga")
+        """Kartasida "guruhga" belgisi bor mijozning zakazi pauzada ham sotuv guruhiga tushadi. Sinov mijoziniki hech qachon tushmaydi."""
+        return ch.get("chat_id") in self.d["sinov_mijoz"] or bool(self.d.get("pauza")) and not (ch.get("karta") or {}).get("guruhga")
 
     def chiqish(self, ch):
         return self.admin_id if self.pauzada(ch) else self.guruh_id
@@ -764,6 +764,20 @@ class Lichka:
         except TelegramError:
             log.exception("Adminga yozib bo'lmadi")
         return x
+
+    async def menejerni_belgila(self, bot, ch, msg_id, sabab):
+        """Muammoli zakaz tagida sotuv menejerlarini belgilaydi. Alohida xabar: tahrirlangan zakaz bildirishnoma bermaydi."""
+        odamlar = self.masul.get("har_muammo")
+        if not odamlar or not msg_id or self.chati(msg_id) != self.guruh_id or self.pauzada(ch):
+            return False
+        try:
+            await bot.send_message(self.guruh_id, f"⚠️ {html.escape(sabab[:300])}\n👉 " + ", ".join(
+                f'<a href="tg://user?id={i}">{html.escape(nom)}</a>' for i, nom in odamlar), parse_mode="HTML",
+                message_thread_id=self.mavzu(ch), reply_to_message_id=msg_id, allow_sending_without_reply=True)
+            return True
+        except TelegramError:
+            log.exception("Menejerlar belgilanmadi")
+            return False
 
     def rejala(self, kalit, bot, kutish=None):
         eski = self.vazifa.get(kalit)
@@ -998,9 +1012,9 @@ class Lichka:
             # AI ishlamasa ham zakaz yo'qolmasin: xabarning o'zi guruhga boradi.
             log.exception("AI javob bermadi")
             await self.ai_ogoh(e, bot)
-            await self.guruhga_yoz(bot, ch, ("⚠️ Buni odam o'qisin, AI javob bermadi\n👤 " + ch["ism"] + (
+            y = await self.guruhga_yoz(bot, ch, ("⚠️ Buni odam o'qisin, AI javob bermadi\n👤 " + ch["ism"] + (
                 f" (@{ch['username']})" if ch.get("username") else "") + "\n\n" + self.oxirgi_matn(ch))[:4000])
-            if self.topshiriq_id:
+            if not await self.menejerni_belgila(bot, ch, y.message_id, "Bot bu xabarni o'qiy olmadi, mijozga o'zingiz javob bering") and self.topshiriq_id:
                 await self.sotuvga(bot, ch, self.murojaat("⚡ Mijozga javob bering, bot o'qiy olmadi", ch, {}))
             ch["kutmoqda"] = False
             return self.saqla()
@@ -1018,6 +1032,10 @@ class Lichka:
         if zakazda and hozir() - datetime.fromisoformat(ch.get("sos_vaqt") or "2000-01-01T00:00:00+05:00") > timedelta(hours=1):
             ch["sos_vaqt"] = hozir().isoformat()
             await self.shikoyatga(bot, ch, zakazda, turlar=n["muammo_turi"])
+        if holat == "yangi_zakaz":
+            ch["zakaz_muammosi"] = ""
+        if holat in ("yangi_zakaz", "zakaz_ozgardi") and n.get("muammo_turi") and not zakazda:
+            ch["zakaz_muammosi"] = (n.get("mazmun") or "").strip()  # oddiy mijoz zakaz bilan birga shikoyat ham yozgan
         if holat in ("zakaz_ozgardi", "zakaz_bekor") and not joriy:
             holat = "yangi_zakaz" if holat == "zakaz_ozgardi" else "zakaz_emas"
         if holat == "yangi_zakaz" and n["zakaz"]["mahsulotlar"]:
@@ -1082,7 +1100,8 @@ class Lichka:
         # Mijoz guruhida bot faqat zakazga javob beradi, odamlar orasidagi gapga aralashmaydi.
         aralashmasin = ch.get("guruh") and holat in ("zakaz_emas", "savol")
         if holat in ("yangi_zakaz", "zakaz_ozgardi") and self.topshiriq_id and ch.get("zakaz") and ch["zakaz"] != joriy and not yangimi(ch) \
-                and not (ch.get("guruh") and (ch.get("karta") or {}).get("javob_beradi")) and noaniqmi(ch["zakaz"]) and not ch.get("takror"):
+                and not (ch.get("guruh") and (ch.get("karta") or {}).get("javob_beradi")) and noaniqmi(ch["zakaz"]) \
+                and not ch.get("takror") and (ch.get("belgilangan") or [None])[0] != (ch.get("guruh_msg") or 0):
             # Doimiy mijozdan so'ralmaydi, bot o'zi hal qilolmaganini sotuvchilar aniqlaydi.
             await self.sotuvga(bot, ch, self.murojaat("⚡ Zakazni aniqlashtiring", ch, {"mazmun": ch["zakaz"]["izoh"]}))
         tayyor = (ch.get("karta") or {}).get("tayyor_javob", "")
@@ -1477,6 +1496,11 @@ class Lichka:
                 karta[joy] = ch["zakaz"][maydon]
         self.narx_tayyorla(ch)
         await self._guruhga(kalit, ch, bot, ozgardi)
+        sabab = ch.get("zakaz_muammosi") or ("Zakaz noaniq, aniqlashtiring: " + (ch["zakaz"]["izoh"] or "mahsulot yoki miqdor aytilmagan")
+                                             if noaniqmi(ch["zakaz"]) and not yangimi(ch) else "")
+        if sabab and ch.get("belgilangan") != [ch["guruh_msg"], sabab] and await self.menejerni_belgila(bot, ch, ch["guruh_msg"], sabab):
+            ch["belgilangan"] = [ch["guruh_msg"], sabab]
+            self.saqla()
     def joy(self, ch):
         """Zakaz qayerga: shu zakazga yuborilgan nuqta, bo'lmasa mijozning eslab qolingan nuqtasi, bo'lmasa manzil matni."""
         z, k = ch["zakaz"], ch.get("karta") or {}

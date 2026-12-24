@@ -1071,3 +1071,25 @@ def test_tarmoq_muammosi_sos(s):
         s.l.d["chatlar"].pop("g:-77:" + uid)
         assert not s.l.sos(s.l.d["chatlar"][KALIT], {"mazmun": "x"})
     yur(f)
+
+
+def test_muammoli_zakazda_menejerlar_belgilanadi(s):
+    async def f():
+        s.l.topshiriq_id, s.l.masul = -55, {"har_muammo": [["5", "Bunyod"], ["6", "Fatxulla"]]}
+        s.l.d["chatlar"][KALIT] = dict(tarix=[], zakaz=None, karta={"nomi": "Bek"}, yangi_mijoz=False)
+        toza, noaniq = z(), z(mahsulotlar=[{"nomi": "", "miqdor": "10 ta"}], izoh="nima 10 ta")
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="Rahmat", zakaz=toza), dict(holat="yangi_zakaz", javob="Rahmat", zakaz=noaniq),
+                       dict(holat="yangi_zakaz", javob="Rahmat", mazmun="Oldingi donar kam kelgan", muammo_turi=["yetkazish"], zakaz=z(izoh="kam")), RuntimeError("x")]
+        def belgi(): return [a for a in s.bot.send_message.call_args_list if "id=5" in a.args[1] and "id=6" in a.args[1]]
+        for i in range(4):
+            await s.l.xabar(m(f"zakaz {i}"), s.c); await asyncio.sleep(.08)
+            assert len(belgi()) == i
+        assert all(a.args[0] == GURUH and a.kwargs["reply_to_message_id"] for a in belgi())
+        assert "nima 10 ta" in belgi()[0].args[1] and "kam kelgan" in belgi()[1].args[1]
+        assert not [a for a in s.bot.send_message.call_args_list if a.args[0] == -55]  # bir muammo ikki joyga tushmaydi
+        # Pauzada va sinov mijozida guruhga hech narsa chiqmaydi
+        s.bot.send_message.reset_mock(); s.l.d["sinov_mijoz"] = [MIJOZ]
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="Rahmat", zakaz=noaniq)]
+        await s.l.xabar(m("sinov"), s.c); await asyncio.sleep(.08)
+        assert not [a for a in s.bot.send_message.call_args_list if a.args[0] == GURUH]
+    yur(f)
