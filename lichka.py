@@ -133,7 +133,7 @@ holat:
   "To'xtatib turing", "bugunga kerak emas", "faqat ... bo'lsa chiqaring" ham zakaz_ozgardi: mahsulotlar qoladi,
   izoh "⏸ TO'XTATIB TURISH:" yoki "SHART:" deb boshlanadi va mijoz gapi yoziladi
 - shikoyat: mahsulot sifati, kam kelgan yoki adashgan mahsulot, kech qolgan yetkazish haqida norozilik.
-  Bitta xabarda zakaz ham bo'lsa, zakaz holatini tanlang va shikoyatni izohga yozing
+  Bitta xabarda zakaz ham bo'lsa, zakaz holatini tanlang, shikoyatni izohga yozing va mazmun, mijoz_gapi, muammo_turi ni ham shikoyat uchun to'ldiring
 - savol: mijozga sotuv bo'limi javob berishi kerak bo'lgan savol ("zakazim qachon keladi", "bugun yetkazasizlarmi", "bormi"),
   siz esa aniq javobni bilmaysiz. U guruhga chiqadi. Javobda savolini sotuv bo'limiga yetkazganingizni ayting.
   Zakazsiz narx so'ralsa va javobingizda narxni menejer aytadi desangiz ham "savol". Umuman, javobda menejer yozadi yoki
@@ -141,14 +141,14 @@ holat:
   Qarzi qancha ekani, hisob-kitob, akt sverka, "pul tushdimi", naqd berganini aytishi va menejer bilan gaplashmoqchi bo'lishi ham "savol".
 - zakaz_emas: salom, rahmat, chek, rekvizit so'rash, siz o'zingiz javob bera oladigan savol yoki boshqa narsa. Narx so'rash zakaz emas.
 Ma'nosi tushunarsiz xabar (masalan yolg'iz son): yangi mijozda zakaz_emas, javobda nimani nazarda tutganini so'rang; doimiy mijozda "savol".
-mazmun: faqat shikoyat va savolda. Sotuvchi suhbatni ochmasdan darrov tushunadigan bitta sodda gap, 12 so'zgacha, lotin yozuvida: aniq nima bo'ldi yoki
+mazmun: faqat shikoyat (zakaz bilan birga kelgani ham) va savolda. Sotuvchi suhbatni ochmasdan darrov tushunadigan bitta sodda gap, 12 so'zgacha, lotin yozuvida: aniq nima bo'ldi yoki
   nima so'ralyapti (mahsulot, miqdor, sana bilan, oldingi xabarlarni ham hisobga olib). "Mijoz ... deyapti" deb boshlamang, muammoning o'zini yozing:
   "Shashliklar har xil o'lchamda kelyapti". Taxmin va xulosa qo'shmang. Boshqa holatda bo'sh qator.
-mijoz_gapi: faqat shikoyat va savolda. Mijozning shu masalaga oid o'z gaplari, uning so'zi va yozuvida, bitta matn qilib. So'zini almashtirmang va qo'shmang,
+mijoz_gapi: faqat shikoyat (zakaz bilan birga kelgani ham) va savolda. Mijozning shu masalaga oid o'z gaplari, uning so'zi va yozuvida, bitta matn qilib. So'zini almashtirmang va qo'shmang,
   faqat aniq imlo xatosini va tinish belgisini tuzating. Salom, chek, lokatsiya, "[stiker]" kabi belgilar va masalaga aloqasi yo'q gaplarni tashlab keting.
   Mahsulot hidlangan, buzilgan, pishgan deb berilgani xom chiqqan yoki kimdir zaharlangan bo'lsa: mazmunni "🚨 XAVFLI:" bilan boshlang, mijoz uni ishlatayotgan yoki sotayotgan bo'lsa buni ham
   mazmunda ayting va mijoz_gapi dan hech qachon tashlab ketmang.
-muammo_turi: faqat shikoyatda, boshqa holatda bo'sh ro'yxat.
+muammo_turi: faqat shikoyatda (zakaz bilan birga kelgani ham), boshqa holatda bo'sh ro'yxat.
   "mahsulot": sifati, ta'mi, hidi, o'lchami, tarkibi, pishgani, qadog'i. "yetkazish": kech keldi, kelmadi, manzil adashdi, haydovchi, yo'lda erib yoki buzilib kelgani.
   Mahsulot kam yoki boshqasi kelgan bo'lsa ikkalasi. Ikkalasiga ham kirmasa (narx, hisob-kitob, muomala) bo'sh.
 Guruhda bir nechta mijoz xodimi yozishi mumkin, har xil filialga so'ralsa, filialni mahsulot nomida yozing.
@@ -1012,6 +1012,11 @@ class Lichka:
             if 0 < x["raqam"] <= len(asllar) and asllar[x["raqam"] - 1]:
                 await self.chek_tashla(kalit, ch, x, asllar[x["raqam"] - 1], bot)
         holat = n["holat"]
+        # Zakaz ichida kelgan shikoyat ham yo'qolmasin. Xabar tuzatilganda bir muammo ikki marta tushmaydi.
+        zakazda = holat in ("yangi_zakaz", "zakaz_ozgardi") and bool(n.get("muammo_turi")) and self.sos(ch, n)
+        if zakazda and hozir() - datetime.fromisoformat(ch.get("sos_vaqt") or "2000-01-01T00:00:00+05:00") > timedelta(hours=1):
+            ch["sos_vaqt"] = hozir().isoformat()
+            await self.shikoyatga(bot, ch, zakazda, turlar=n["muammo_turi"])
         if holat in ("zakaz_ozgardi", "zakaz_bekor") and not joriy:
             holat = "yangi_zakaz" if holat == "zakaz_ozgardi" else "zakaz_emas"
         if holat == "yangi_zakaz" and n["zakaz"]["mahsulotlar"]:
@@ -1027,7 +1032,7 @@ class Lichka:
                 if ch["zakaz"]["izoh"].strip():
                     n["javob"] += " Вашу просьбу передали отделу продаж." if ru else " Iltimosingizni sotuv bo'limiga yetkazdim."
                 n["ovozli_javob"] = ""
-                if ch["zakaz"]["izoh"].strip() and self.topshiriq_id:
+                if ch["zakaz"]["izoh"].strip() and self.topshiriq_id and not zakazda:
                     await self.sotuvga(bot, ch, self.murojaat("⚡ Zakaz guruhda bor, lichkada qo'shimcha yozdi", ch, {"mazmun": ch["zakaz"]["izoh"]}))
             elif KECHIK_SOAT[0] <= hozir().hour < KECHIK_SOAT[1]:
                 self.kechiktir(kalit, ch, bot)
@@ -1062,7 +1067,7 @@ class Lichka:
             self.d["tasdiq"].get(str(ch.get("guruh_msg")), {})["eskirgan"] = True
         elif holat == "shikoyat":
             chek_raqami = {x["raqam"] for x in n.get("cheklar") or []}
-            await self.shikoyatga(bot, ch, self.murojaat("❗ Muammo", ch, n), [f for i, f in enumerate(asllar, 1) if i not in chek_raqami],
+            await self.shikoyatga(bot, ch, self.sos(ch, n) or self.murojaat("❗ Muammo", ch, n), [f for i, f in enumerate(asllar, 1) if i not in chek_raqami],
                                   n.get("muammo_turi") or [])
         elif holat == "savol" and not self.menejer_yozyapti(ch):
             await self.sotuvga(bot, ch, self.murojaat("❓ Savol", ch, n))
@@ -1192,7 +1197,11 @@ class Lichka:
 
     async def topshiriq_ber(self, bot, chat, ish, kimga="", muddat="", mavzu=None, belgila=None):
         kim = f'<a href="tg://user?id={kimga}">{html.escape(self.sotuvchilar[kimga])}</a>: ' if kimga else ""
-        matn = ("" if ish[:1] in "❗❓" else "📌 ") + kim + html.escape(ish[:3500]) + (f"\n⏰ {html.escape(muddat)}" if muddat else "")
+        asosiy = html.escape(ish[:3500])
+        if ish.startswith("🆘"):
+            bosh, _, qolgani = asosiy.partition("\n")
+            asosiy = f"<b>{bosh}</b>\n{qolgani}"
+        matn = ("" if ish[:1] in "❗❓🆘" else "📌 ") + kim + asosiy + (f"\n⏰ {html.escape(muddat)}" if muddat else "")
         if belgila:
             matn += "\n\n👉 " + ", ".join(f'<a href="tg://user?id={i}">{html.escape(nom)}</a>' for i, nom in belgila.items())
         y = await bot.send_message(chat, matn, parse_mode="HTML", message_thread_id=mavzu,
@@ -1233,6 +1242,18 @@ class Lichka:
         mazmun, gap = (n.get("mazmun") or "").strip(), (n.get("mijoz_gapi") or "").strip() or self.oxirgi_matn(ch)
         q = [sarlavha, "", f"Mijoz: {nomi}"] + ([f"{'Izoh' if sarlavha.startswith('⚡') else sarlavha.split()[-1]}: {mazmun}"] if mazmun else []) + [f"Mijoz xabari: “{gap}”"]
         return "\n".join(q)[:3500]
+
+    def sos(self, ch, n):
+        """Yirik tarmoq (bot javob beradigan mijoz guruhi) muammosi boshqalardan darrov ajralib turadi."""
+        g = ch if ch.get("guruh") else self.guruhdagi(ch["chat_id"])
+        if not g or not (g.get("karta") or {}).get("javob_beradi"):
+            return ""
+        tarmoq, filial = g["karta"]["nomi"], next((x["mijoz"].strip() for x in (
+            n.get("zakaz"), ch.get("zakaz"), g.get("zakaz")) if x and x["mijoz"].strip()), "")
+        gap = (n.get("mijoz_gapi") or "").strip() or self.oxirgi_matn(ch)
+        return "\n".join(q for q in (
+            f"🆘🆘🆘 SOS! {tarmoq.upper()} 🆘🆘🆘", "", f"📍 Filial: {filial}" if filial else None, f"❗ Muammo: {(n.get('mazmun') or '').strip() or gap}",
+            f"💬 Mijoz xabari: “{gap}”", "", "🔥 Yirik mijoz! Darrov hal qiling va " + ("guruhida" if ch.get("guruh") else "lichkada") + " javob bering.") if q is not None)[:3500]
 
     async def shikoyatga(self, bot, ch, matn, fayllar=(), turlar=()):
         """Shikoyat rasmlari bilan "Muammolar" mavzusiga tushadi. /guruh pauzasi bunga tegishli emas."""

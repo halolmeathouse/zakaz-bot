@@ -1046,3 +1046,24 @@ def test_guruhdagi_zakaz_lichkada_takrorlansa(s):
         await s.l.xabar(m("yana 777 kg"), s.c); await asyncio.sleep(.08)
         assert s.l.guruh_id in [a.args[0] for a in s.bot.send_message.call_args_list]
     yur(f)
+
+
+def test_tarmoq_muammosi_sos(s):
+    async def f():
+        s.l.muammo_id, s.l.d["pauza"] = 1100, True
+        uid = KALIT.split(":")[1]
+        s.l.d["chatlar"]["g:-77:" + uid] = dict(tarix=[], zakaz=z(mijoz="Dodo 5 Lisunova"), zakaz_vaqt=L.hozir().isoformat(), guruh=True, chat_id=-77,
+                                                karta={"nomi": "Dodo Pizza", "javob_beradi": True})
+        s.ai.navbat = [dict(holat="shikoyat", mazmun="Kam keldi", mijoz_gapi="kam <keldi>", muammo_turi=["yetkazish"], javob="Uzr", zakaz=z(mahsulotlar=[]))] + [
+            dict(holat=h, mazmun="Kam keldi", mijoz_gapi="kam keldi", muammo_turi=["yetkazish"], javob="Uzr", zakaz=z(izoh=h)) for h in ("yangi_zakaz", "zakaz_ozgardi")]
+        def soslar(): return [a for a in s.bot.send_message.call_args_list if "SOS! DODO PIZZA" in a.args[1]]
+        for i, soni in enumerate((1, 2, 2)):
+            await s.l.xabar(m(f"kam keldi {i}"), s.c); await asyncio.sleep(.08)
+            assert len(soslar()) == soni
+        a = soslar()[0]
+        assert a.args[0] == GURUH and a.kwargs["message_thread_id"] == 1100 and a.args[1].startswith("<b>🆘") and "kam &lt;keldi&gt;" in a.args[1]
+        assert "Dodo 5 Lisunova" in a.args[1]
+        # Oddiy mijoz muammosi avvalgidek
+        s.l.d["chatlar"].pop("g:-77:" + uid)
+        assert not s.l.sos(s.l.d["chatlar"][KALIT], {"mazmun": "x"})
+    yur(f)
