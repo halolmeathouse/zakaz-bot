@@ -250,8 +250,14 @@ def yangimi(ch):
 
 
 def noaniqmi(z):
+    # Faqat mahsulot yoki miqdor noma'lum bo'lsa: tur va nisbat kartadan olinadi, ular uchun odam bezovta qilinmaydi.
     return any(m["nomi"].strip() in ("", "?") or not m["miqdor"].strip() for m in z["mahsulotlar"]) or bool(
-        z.get("shubha") and re.search(r"noaniq|aytilmagan|aniqlash|\byoki\b|\?", z["izoh"].lower()))
+        z.get("shubha") and re.search(r"miqdor|nechta|\d[^.\n]{0,12}\byoki\b|\byoki\b\s*\d", z["izoh"].lower()))
+
+
+def miqdorlar(z):
+    """Bir zakaz ikki joyda har xil nomlansa ham miqdorlari bir xil bo'ladi."""
+    return sorted(q for m in z["mahsulotlar"] for q in re.findall(r"\d+(?:[.,]\d+)?", m["miqdor"]))
 
 
 def jami_matni(z, karta):
@@ -614,6 +620,10 @@ class Lichka:
             ch["yangi_mijoz"] = not ch["karta"] and not ch.get("guruh")
         if ch.get("guruh"):
             ch["karta"].setdefault("nomi", m.chat.title)
+        elif not ch["karta"].get("nomi") and (g := self.guruhdagi(m.chat.id)):
+            # Tarmoq xodimi lichkada ham yozdi: u yangi mijoz emas, undan telefon yoki lokatsiya so'ralmaydi.
+            ch["yangi_mijoz"], ch["karta"]["nomi"] = False, g["karta"]["nomi"]
+            ch["karta"].setdefault("izoh", "Tarmoq xodimi, zakazni o'z guruhida beradi. Undan hech narsa so'ralmaydi.")
         matn = m.text or m.caption or ""
         nuqta = None if egadan else linkdagi_nuqta(matn)
         if m.voice or m.audio or m.video_note or m.video:
@@ -643,6 +653,17 @@ class Lichka:
         self.saqla()
         if not egadan:
             self.rejala(kalit, c.bot)
+
+    def guruhdagi(self, uid):
+        """Shu odamning mijoz guruhidagi suhbati (bot zakaz oladigan guruhlarda), eng oxirgi zakazlisi."""
+        bor = [x for k, x in self.d["chatlar"].items() if k.startswith("g:") and k.endswith(f":{uid}") and (x.get("karta") or {}).get("javob_beradi")]
+        return max(bor, key=lambda x: x.get("zakaz_vaqt") or "", default=None)
+
+    def guruhda_bor(self, ch):
+        """Lichkadagi zakazni shu odam oxirgi bir kunda guruhda ham bergan bo'lsa, u ikkinchi marta tashlanmaydi."""
+        g = None if ch.get("guruh") else self.guruhdagi(ch["chat_id"])
+        return bool(g and g.get("zakaz") and hozir() - datetime.fromisoformat(g["zakaz_vaqt"]) < timedelta(days=1)
+                    and miqdorlar(g["zakaz"]) and miqdorlar(g["zakaz"]) == miqdorlar(ch["zakaz"]))
 
     async def rasm_ol(self, kalit, m):
         """Ba'zi mijozlar zakazni rasm qilib yuboradi, cheklar esa rasm yoki PDF. Ularni AI o'qiydi. Videodan bitta kadri olinadi."""
@@ -999,7 +1020,10 @@ class Lichka:
             ch["oldingi"] = ch["zakaz"] or ch.get("oldingi")
             ch.update(zakaz=n["zakaz"], zakaz_vaqt=hozir().isoformat(), guruh_msg=None, tahrirlar=[],
                       asl=self.oxirgi_matn(ch), zakaz_soni=ch.get("zakaz_soni", 0) + 1)
-            if KECHIK_SOAT[0] <= hozir().hour < KECHIK_SOAT[1]:
+            if self.guruhda_bor(ch):
+                if ch["zakaz"]["izoh"].strip() and self.topshiriq_id:
+                    await self.sotuvga(bot, ch, self.murojaat("⚡ Zakaz guruhda bor, lichkada qo'shimcha yozdi", ch, {"mazmun": ch["zakaz"]["izoh"]}))
+            elif KECHIK_SOAT[0] <= hozir().hour < KECHIK_SOAT[1]:
                 self.kechiktir(kalit, ch, bot)
             else:
                 await self.guruhga(kalit, ch, bot)
@@ -1040,7 +1064,7 @@ class Lichka:
         # Mijoz guruhida bot faqat zakazga javob beradi, odamlar orasidagi gapga aralashmaydi.
         aralashmasin = ch.get("guruh") and holat in ("zakaz_emas", "savol")
         if holat in ("yangi_zakaz", "zakaz_ozgardi") and self.topshiriq_id and ch.get("zakaz") and ch["zakaz"] != joriy and not yangimi(ch) \
-                and not (ch.get("guruh") and (ch.get("karta") or {}).get("javob_beradi")) and noaniqmi(ch["zakaz"]):
+                and not (ch.get("guruh") and (ch.get("karta") or {}).get("javob_beradi")) and noaniqmi(ch["zakaz"]) and not self.guruhda_bor(ch):
             # Doimiy mijozdan so'ralmaydi, bot o'zi hal qilolmaganini sotuvchilar aniqlaydi.
             await self.sotuvga(bot, ch, self.murojaat("⚡ Zakazni aniqlashtiring", ch, {"mazmun": ch["zakaz"]["izoh"]}))
         tayyor = (ch.get("karta") or {}).get("tayyor_javob", "")

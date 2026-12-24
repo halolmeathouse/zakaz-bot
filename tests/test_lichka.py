@@ -1013,7 +1013,7 @@ def test_noaniq_zakaz_sotuvchilarga_topshiriq(s):
     async def f():
         s.l.topshiriq_id = -55
         s.ai.navbat = [dict(holat="yangi_zakaz", javob="Yuborildi", zakaz=z(shubha=True, izoh="5 yoki 50 kg", mahsulotlar=[{"nomi": "Donar", "miqdor": ""}])),
-                       dict(holat="yangi_zakaz", javob="Yuborildi", zakaz=z(shubha=True, izoh="taksi")), RuntimeError("x")]
+                       dict(holat="yangi_zakaz", javob="Yuborildi", zakaz=z(shubha=True, izoh="Donar nisbati aytilmagan")), RuntimeError("x")]
         s.l.d["chatlar"][KALIT] = dict(tarix=[], zakaz=None, karta={"nomi": "Bek"}, yangi_mijoz=False)
         def top(): return [a.args[1] for a in s.bot.send_message.call_args_list if a.args[0] == -55]
         await s.l.xabar(m("5 kilo"), s.c); await asyncio.sleep(.08)
@@ -1022,4 +1022,22 @@ def test_noaniq_zakaz_sotuvchilarga_topshiriq(s):
         assert len(top()) == 1  # aniq zakaz bezovta qilmaydi
         await s.l.xabar(m("salom"), s.c); await asyncio.sleep(.08)
         assert len(top()) == 2
+    yur(f)
+
+
+def test_guruhdagi_zakaz_lichkada_takrorlansa(s):
+    async def f():
+        s.l.topshiriq_id = -55
+        uid = KALIT.split(":")[1]
+        s.l.d["chatlar"]["g:-77:" + uid] = dict(tarix=[], zakaz=z(), zakaz_vaqt=L.hozir().isoformat(), guruh=True, chat_id=-77,
+                                                karta={"nomi": "Dodo", "javob_beradi": True})
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="Rahmat", zakaz=z(izoh="to'liq yetkazing")),
+                       dict(holat="yangi_zakaz", javob="Rahmat", zakaz=z(mahsulotlar=[{"nomi": "Donar", "miqdor": "777 kg"}]))]
+        await s.l.xabar(m("shu zakaz, to'liq yetkazing"), s.c); await asyncio.sleep(.08)
+        joylar = [a.args[0] for a in s.bot.send_message.call_args_list]
+        assert joylar.count(-55) == 1 and s.l.guruh_id not in joylar
+        ch = s.l.d["chatlar"][KALIT]
+        assert not ch["yangi_mijoz"] and ch["karta"]["nomi"] == "Dodo"
+        await s.l.xabar(m("yana 777 kg"), s.c); await asyncio.sleep(.08)
+        assert s.l.guruh_id in [a.args[0] for a in s.bot.send_message.call_args_list]
     yur(f)
