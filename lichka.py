@@ -422,7 +422,8 @@ class Lichka:
         self.ai = ai or (AsyncOpenAI(api_key=openai_key, timeout=60, max_retries=3) if openai_key else None)
         self.topshiriq_id = int(os.environ.get("TOPSHIRIQ_ID") or 0)  # sotuvchilar guruhi: topshiriq va mijoz savollari
         self.muammo_id = int(os.environ.get("MUAMMO_ID") or 0)  # sotuv guruhidagi "Muammolar" mavzusi: shikoyatlar
-        # Shikoyatda belgilanadigan odamlar. MUAMMO_MASUL="mahsulot=1:Ali;yetkazish=2:Vali,3:Gani"
+        # Belgilanadigan odamlar: turiga qarab, har qanday muammoda va mijoz savoli kabi topshiriqda.
+        # MUAMMO_MASUL="mahsulot=1:Ali;yetkazish=2:Vali;har_muammo=3:Gani;topshiriq=3:Gani"
         self.masul = {tur.strip(): [x.strip().split(":", 1) for x in odamlar.split(",") if ":" in x]
                       for tur, _, odamlar in (q.partition("=") for q in os.environ.get("MUAMMO_MASUL", "").split(";") if "=" in q)}
         self.xarajat_id = int(os.environ.get("XARAJAT_ID") or 0)  # cheklar tushadigan guruh
@@ -1248,7 +1249,8 @@ class Lichka:
         g = ch if ch.get("guruh") else self.guruhdagi(ch["chat_id"])
         if not g or not (g.get("karta") or {}).get("javob_beradi"):
             return ""
-        tarmoq, filial = g["karta"]["nomi"], next((x["mijoz"].strip() for x in (
+        tarmoq = g["karta"]["nomi"]
+        filial = next((x["mijoz"].strip() for x in (
             n.get("zakaz"), ch.get("zakaz"), g.get("zakaz")) if x and x["mijoz"].strip() not in ("", tarmoq)), "")
         gap = (n.get("mijoz_gapi") or "").strip() or self.oxirgi_matn(ch)
         return "\n".join(q for q in (
@@ -1262,7 +1264,7 @@ class Lichka:
         sinov = ch["chat_id"] in self.d["sinov_mijoz"]
         chat, mavzu = (self.admin_id, None) if sinov else (self.guruh_id, self.muammo_id)
         try:
-            y = await self.topshiriq_ber(bot, chat, matn, mavzu=mavzu, belgila=dict(x for t in turlar for x in self.masul.get(t, [])))
+            y = await self.topshiriq_ber(bot, chat, matn, mavzu=mavzu, belgila=dict(x for t in (*turlar, "har_muammo") for x in self.masul.get(t, [])))
         except TelegramError:
             log.exception("Shikoyat Muammolar bo'limiga ketmadi")
             return await self.sotuvga(bot, ch, matn)
@@ -1278,7 +1280,7 @@ class Lichka:
         if self.topshiriq_id:
             sinov = ch["chat_id"] in self.d["sinov_mijoz"]
             try:
-                return await self.topshiriq_ber(bot, self.admin_id if sinov else self.topshiriq_id, matn)
+                return await self.topshiriq_ber(bot, self.admin_id if sinov else self.topshiriq_id, matn, belgila=dict(self.masul.get("topshiriq", [])))
             except TelegramError:
                 log.exception("Topshiriq guruhga ketmadi")
         await self.guruhga_yoz(bot, ch, matn)

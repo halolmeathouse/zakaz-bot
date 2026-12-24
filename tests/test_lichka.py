@@ -860,7 +860,7 @@ def test_topshiriq_sotuvchilar_guruhida(s):
 
 def test_shikoyat_muammolar_bolimiga(s):
     async def f():
-        s.l.masul = {"mahsulot": [["61", "Xotam aka"]], "yetkazish": [["62", "Vali"], ["63", "Gani"]]}
+        s.l.masul = {"mahsulot": [["61", "Xotam aka"]], "yetkazish": [["62", "Vali"], ["63", "Gani"]], "har_muammo": [["65", "Bunyod"]], "topshiriq": [["66", "Fatxulla"]]}
         assert await s.l.xodimmi(62, s.bot) and not await s.l.xodimmi(64, s.bot)
         s.l.muammo_id, s.l.topshiriq_id, s.l.d["pauza"] = 1100, -8, True
         p = AsyncMock(); p.file_size, p.mime_type, p.file_id, p.file_unique_id = 10, None, "R", "u"
@@ -872,9 +872,13 @@ def test_shikoyat_muammolar_bolimiga(s):
             a = [x for x in s.bot.send_message.call_args_list if "❗ Muammo" in x.args[1]][-1]
             kutilgan = (ADMIN, None) if sinov else (GURUH, 1100)
             assert (a.args[0], a.kwargs["message_thread_id"]) == kutilgan and "Donar hidlangan" in a.args[1] and "go'sht hidlangan" in a.args[1].replace("&#x27;", "'")
+            assert "tg://user?id=65" in a.args[1] and "tg://user?id=66" not in a.args[1]
             assert "tg://user?id=61" in a.args[1] and ("tg://user?id=63" in a.args[1]) == sinov
             f = s.bot.send_photo.call_args
             assert f.args == (kutilgan[0], "R") and f.kwargs["message_thread_id"] == kutilgan[1]
+        s.ai.navbat = [dict(holat="savol", javob="Yetkazdim", zakaz=z(mahsulotlar=[]))]
+        await s.l.xabar(m("qachon keladi"), s.c); await asyncio.sleep(.1)
+        assert any("❓ Savol" in a.args[1] and "tg://user?id=66" in a.args[1] and "id=65" not in a.args[1] for a in s.bot.send_message.call_args_list)
     yur(f)
 
 
