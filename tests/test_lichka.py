@@ -799,6 +799,9 @@ def test_chek_xarajat_guruhiga_tushadi(s):
         assert s.bot.send_photo.call_args.kwargs["caption"] == "Ali\n💰 2 500 000 so'm · 24.12 14:30"
         q = AsyncMock(); q.message = N(chat=N(id=-7), message_id=500); q.from_user = N(id=6, first_name="Komil")
         n = len(mijoz(s))
+        s.l.d["cheklar"]["-7:500"]["shubha"] = "natija kutilmoqda"
+        await s.l.chek_tushdi(N(callback_query=q), s.c)
+        assert len(mijoz(s)) == n and q.answer.call_args.kwargs["show_alert"]
         for _ in range(2):
             await s.l.chek_tushdi(N(callback_query=q), s.c)
         assert len(mijoz(s)) == n + 1 and "qabul qilindi" in mijoz(s)[-1].args[1]

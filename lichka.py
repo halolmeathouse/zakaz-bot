@@ -523,7 +523,7 @@ class Lichka:
                 nuqta = [m.location.latitude, m.location.longitude]
             matn = f"Lokatsiya: https://maps.google.com/?q={m.location.latitude},{m.location.longitude}"
         elif not matn:
-            matn = "[rasm yoki fayl yubordi]"
+            matn = "[stiker]" if getattr(m, "sticker", None) else "[rasm yoki fayl yubordi]"
         if nuqta:
             ch["lokatsiya"], ch["lokatsiya_vaqt"] = nuqta, hozir().isoformat()
             ch["karta"]["lokatsiya"] = nuqta
@@ -930,7 +930,7 @@ class Lichka:
         else:
             return
         self.d["korilgan_chek"] = (self.d["korilgan_chek"] + [asl["uid"]])[-1000:]
-        self.d["cheklar"][f"{chat}:{y.message_id}"] = {"kalit": kalit, "matn": matn}
+        self.d["cheklar"][f"{chat}:{y.message_id}"] = {"kalit": kalit, "matn": matn, "shubha": x["izoh"].strip()}
         for k in list(self.d["cheklar"])[:-1000]:
             del self.d["cheklar"][k]
         self.saqla()
@@ -940,6 +940,10 @@ class Lichka:
         x = self.d["cheklar"].get(f"{q.message.chat.id}:{q.message.message_id}")
         if not x or x.get("tushdi"):
             return await q.answer("Bu chek allaqachon belgilangan" if x else "Bu chek topilmadi")
+        if x.get("shubha"):  # chekning o'zida to'lov yakunlanmagan: birinchi bosish faqat ogohlantiradi
+            shubha, x["shubha"] = x["shubha"], ""
+            self.saqla()
+            return await q.answer(f"⚠️ {shubha[:100]}. Pul hisobga rostdan tushgan bo'lsa, yana bir marta bosing.", show_alert=True)
         x["tushdi"] = f"{q.from_user.first_name}, {hozir():%d.%m %H:%M}"
         self.saqla()
         await q.answer("Belgilandi, mijozga xabar beraman")
