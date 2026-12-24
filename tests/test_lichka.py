@@ -363,7 +363,7 @@ def test_imzo_kuzatuv_va_orgatish(s):
         assert await s.l.organ(r)
         await s.l.xabar(m("салом"), s.c); await asyncio.sleep(.1)
         assert "Narxni menejer aytadi" in s.ai.sorov[1]["messages"][0]["content"]
-        assert "сунъий" in mijoz(s)[1].args[1]
+        assert "виртуал сотув менежери" in mijoz(s)[1].args[1]
         o = m("/ochir 1", chat=N(id=ADMIN), reply_text=AsyncMock())
         await s.l.saboqlar(N(effective_message=o), s.c)
         assert s.l.d["saboqlar"] == []
