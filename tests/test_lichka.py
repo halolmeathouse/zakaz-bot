@@ -50,7 +50,7 @@ def s(tmp_path, monkeypatch):
 
 def m(matn="20 kg donar", kim=MIJOZ, **k):
     return N(**{**dict(business_connection_id="c", sender_business_bot=None, from_user=N(id=kim, is_bot=False),
-             chat=N(id=MIJOZ, full_name="Ali", username="ali"), text=matn, caption=None, voice=None, audio=None, video_note=None,
+             chat=N(id=MIJOZ, full_name="Ali", username="ali"), text=matn, caption=None, voice=None, audio=None, video=None, video_note=None,
              contact=None, location=None), **k})
 
 
@@ -139,6 +139,7 @@ def test_bot_ochib_yonsa_davom_etadi(s):
 def test_ovoz_belgilanadi(s):
     async def f():
         v = AsyncMock(); v.get_file.return_value.download_as_bytearray.return_value = bytearray(b"x")
+        v.file_size = 100
         s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z())]
         await s.l.xabar(m(None, voice=v), s.c); await asyncio.sleep(.1)
         assert "yigirma kilo" in s.ai.sorov[0]["messages"][1]["content"][-1]["text"] and "ovozli xabar" in guruh(s)[0].args[1]
@@ -206,7 +207,7 @@ def test_mijoz_guruhi(s):
         s.bot.get_chat.return_value = N(title="Tarmoq")
         def g(matn, uid=60):
             return N(chat=N(id=-7, type="supergroup", title="Tarmoq"), from_user=N(id=uid, is_bot=False, first_name="Vali"),
-                     text=matn, caption=None, voice=None, audio=None, video_note=None, contact=None, location=None, photo=None, document=None,
+                     text=matn, caption=None, voice=None, audio=None, video=None, video_note=None, contact=None, location=None, photo=None, document=None,
                      sender_chat=None, migrate_to_chat_id=None, is_topic_message=False, message_thread_id=None)
         await s.l.guruh_xabari(g("30 kg donar"), s.c, False); await asyncio.sleep(.08)
         assert not s.ai.sorov  # ruxsatsiz guruh
@@ -263,6 +264,7 @@ def test_tayyor_karta_rasm_va_mavzu(s):
 def test_dumaloq_videodagi_shikoyat_guruhga_tushadi(s):
     async def f():
         v = AsyncMock(); v.get_file.return_value.download_as_bytearray.return_value = bytearray(b"x")
+        v.file_size, v.thumbnail = 100, None
         s.ai.audio.transcriptions.create.return_value = N(text="kotlet qotib qolibdi")
         s.ai.navbat = [dict(holat="shikoyat", javob="Uzr so'raymiz, menejer bog'lanadi", zakaz=z(mahsulotlar=[]))]
         await s.l.xabar(m(None, video_note=v), s.c); await asyncio.sleep(.1)
@@ -696,4 +698,30 @@ def test_mijoz_narxi_va_narxsiz(s):
             assert ch["karta"].get("narxlar", {}) == narxlar
         await s.l.narx(buyruq("/narxsiz maxway"), s.c)
         assert not s.l.d["narxsiz"]
+    yur(f)
+
+
+def test_video_ovozi_va_kadri_elevenlabs(s, monkeypatch):
+    async def f():
+        sorov = []
+
+        def javob(r):
+            sorov.append(r)
+            return L.httpx.Response(429) if len(sorov) == 1 else L.httpx.Response(200, json={"text": "ertaga 10 kilo donar"})
+        asl = L.httpx.AsyncClient
+        monkeypatch.setattr(L.httpx, "AsyncClient", lambda **k: asl(transport=L.httpx.MockTransport(javob), **k))
+        uxla = asyncio.sleep
+        monkeypatch.setattr(L.asyncio, "sleep", lambda t: uxla(min(t, .1)))
+        s.l.eleven = "k"
+        kadr = AsyncMock(); kadr.file_size = 10; kadr.mime_type = None; kadr.get_file.return_value.download_as_bytearray.return_value = bytearray(b"k")
+        v = AsyncMock(); v.file_size, v.thumbnail = 100, kadr; v.get_file.return_value.download_as_bytearray.return_value = bytearray(b"VIDEO")
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z())]
+        await s.l.xabar(m(None, video=v), s.c); await uxla(.1)
+        t = sorov[1].content.decode()
+        assert len(sorov) == 2 and "scribe_v3" in t and "VIDEO" in t and t.count('name="keyterms"') == len(L.OVOZ_SOZLARI)
+        c = s.ai.sorov[0]["messages"][1]["content"]
+        assert c[0]["image_url"]["url"].startswith("data:image/jpeg") and "(videodagi xabar) ertaga 10 kilo donar" in c[-1]["text"]
+        assert "💬 Mijoz: (videodagi xabar)" in guruh(s)[0].args[1]
+        v.file_size = L.FAYL_CHEKI + 1
+        assert await s.l.ovoz(m(None, video=v), s.c) == L.OVOZSIZ and len(sorov) == 2
     yur(f)

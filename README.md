@@ -50,7 +50,7 @@ Sotuv guruhi a'zolari xodim hisoblanadi, qolganlar mijoz. Mijoz guruhida bot faq
 - 11:00-17:00 da mijozga darrov javob beradi, lekin zakazni guruhga tashlashdan oldin 5 daqiqa kutadi (`KECHIK_SOAT=11-17`, `KECHIK_DAQIQA=5`). Shu vaqtda menejer zakazni o'zi yozgan bo'lsa, bot tashlamaydi.
 - Yangi mijozdan shu zahoti telefon, lokatsiya va do'kon nomini so'raydi, guruhdagi izohga "YANGI MIJOZ" deb yozadi.
 - AI ishlamay qolsa, mijoz yozgani o'zgarishsiz guruhga boradi.
-- Lichkadagi yozishmalar zakazni tushunish uchun tanlangan AI xizmatiga (Anthropic yoki OpenAI) yuboriladi, 16 xonali karta raqamlari oldin yashiriladi. Sotuv guruhi a'zolari bilan yozishmalar o'qilmaydi, boshqa shaxsiy chatlarni ulash sozlamasida chiqarib qo'ying.
+- Lichkadagi yozishmalar zakazni tushunish uchun tanlangan AI xizmatiga (Anthropic yoki OpenAI), ovozi esa ElevenLabs'ga yuboriladi, 16 xonali karta raqamlari oldin yashiriladi. Sotuv guruhi a'zolari bilan yozishmalar o'qilmaydi, boshqa shaxsiy chatlarni ulash sozlamasida chiqarib qo'ying.
 
 Testlar: `pip install pytest && python -m pytest`
 
@@ -63,4 +63,4 @@ Bot tokeni va AI kalitini serverning o'zida so'raydi. Keyingi safar `bash ornati
 
 ## AI kaliti
 
-Bittasi yetadi: `ANTHROPIC_API_KEY` (Claude, standart model `claude-opus-5-6`) yoki `OPENAI_API_KEY` (`gpt-6-luna`). Ikkalasi bo'lsa, matn va rasmni Claude, ovozni OpenAI o'qiydi. Faqat Claude bo'lsa, bot ovozli xabarni eshitmaydi va mijozdan yozib yuborishni so'raydi. Modelni `AI_MODEL` bilan almashtirish mumkin.
+Bittasi yetadi: `ANTHROPIC_API_KEY` (Claude, standart model `claude-opus-5-6`) yoki `OPENAI_API_KEY` (`gpt-6-luna`). Ovozli va videoxabarlarni `ELEVENLABS_API_KEY` bo'lsa ElevenLabs (Scribe v3), bo'lmasa OpenAI eshitadi. Ikkalasi ham bo'lmasa, bot mijozdan yozib yuborishni so'raydi. Kalitni qo'shish: `bash ornatish.sh ovoz`. Videoning ovozi va bitta kadri o'qiladi. Modelni `AI_MODEL` bilan almashtirish mumkin.

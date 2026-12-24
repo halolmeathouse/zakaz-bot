@@ -2,7 +2,17 @@
 # Ubuntu serverga botni o'rnatadi yoki yangilaydi. root bilan ishga tushiring:
 #   bash ornatish.sh            o'rnatish / yangilash
 #   bash ornatish.sh kalit      kalitlarni qaytadan kiritish
+#   bash ornatish.sh ovoz       ovozli xabarlar uchun ElevenLabs kalitini qo'shish
 set -euo pipefail
+if [ "${1:-}" = ovoz ]; then
+  F=/etc/zakaz-bot.env
+  read -rsp "ElevenLabs kaliti (yozilgani ko'rinmaydi), keyin Enter: " K; echo; K=${K//[[:space:]]/}
+  [[ "$K" =~ ^[A-Za-z0-9_-]{20,}$ ]] || { echo "Bu kalitga o'xshamaydi, qaytadan urinib ko'ring"; exit 1; }
+  ( umask 077; grep -v '^ELEVENLABS_API_KEY=' "$F" > "$F.yangi" || true; printf 'ELEVENLABS_API_KEY=%s\n' "$K" >> "$F.yangi"; mv "$F.yangi" "$F" )
+  systemctl restart zakaz-bot
+  echo "Tayyor, kalit saqlandi va bot qayta yondi"
+  exit 0
+fi
 umask 022  # bot kodni boshqa foydalanuvchi nomidan o'qiydi
 JOY=/opt/zakaz-bot
 TARMOQ=${TARMOQ:-lichka-zakaz}

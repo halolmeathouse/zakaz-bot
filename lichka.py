@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 from urllib.parse import quote, unquote
 from zoneinfo import ZoneInfo
 
+import httpx
 from anthropic import AsyncAnthropic
 from openai import AsyncOpenAI
 from telegram import ForceReply, InlineKeyboardButton, InlineKeyboardMarkup, Update
@@ -27,6 +28,12 @@ KECHIK = float(os.environ.get("KECHIK_DAQIQA", "5")) * 60
 FABRIKA = [float(x) for x in os.environ.get("FABRIKA", "41.411187,69.190341").split(",")]  # yo'l shu yerdan boshlanadi
 # Tugma yandexnavi:// ni ocholmaydi, shu sahifa Navigator ilovasiga o'tkazadi (gh-pages branchidagi navi.html).
 NAVI_SAHIFA = "https://halolmeathouse.github.io/zakaz-bot/navi.html"
+OVOZSIZ = "[ovozli xabar, bot eshita olmadi]"
+FAYL_CHEKI = 20_000_000  # Telegram botga bundan katta faylni bermaydi
+# Ovozda ko'p uchraydigan, lekin umumiy lug'atda yo'q so'zlar: xizmat ularni to'g'riroq eshitadi.
+OVOZ_SOZLARI = ("donar", "tovuq donar", "kotlet", "namangan kotlet", "klab sendvich", "strips", "naggets", "bayts", "peperoni", "bekon",
+                "tushonka", "bostirma", "qiyma", "lahm", "qiyma shashlik", "sosiska", "pishgan", "xom", "karobka", "ellikka ellik",
+                "o'ttizga yetmish", "yigirmaga sakson", "filial", "lokatsiya", "Meat House")
 KARTA_RAQAMI = re.compile(r"\b(?:\d[ -]?){15}\d\b")  # to'lov kartalari AI'ga ketmasin
 
 ZAKAZ_SXEMA = {
@@ -124,7 +131,7 @@ Aytilmagan maydon bo'sh qator bo'lsin.
   Nisbat aytilmagan donar uchun nisbatni o'ylab topmang: "Donar (nisbati aytilmagan)". "shirin/achchiq", "sb" kabi so'z tushib qolmasin.
   "50/50 8ta 30kg" = nomi "Donar 50/50", miqdor "8 ta, 30 kg dan". Ko'paytirib jami chiqarmang.
   Mijozlar xato va kirillda yozadi (катлет, нагест, stripsi, bekon). Aniq bo'lsa to'g'ri nomini yozing,
-  "(ovozli xabar)" matni xato eshitilgan bo'lishi mumkin.
+  "(ovozli xabar)" va "(videodagi xabar)" matni xato eshitilgan bo'lishi mumkin.
   Aniq bo'lmasa mijoz yozganini o'zicha qoldiring. "pishgan", "xom", "yog'li", "60 sm" kabi belgilar nomida qolsin.
 - "Mijoz kartasi"dagi izoh sotuv bo'limining qoidasi: mijoz mahsulot yoki turini aytmasa, shu izohdan to'ldiring.
   Karta izohi ham yo'q va faqat miqdor aytilib, mahsulot aytilmagan bo'lsa ("yana 5 kg qo'shing"), nomi "?" bo'lsin va javobda qaysi mahsulot ekanini so'rang.
@@ -212,7 +219,8 @@ def zakaz_matni(ch, sarlavha=""):
     q += [f"{belgi} {x}" for belgi, x in (("💰 Jami:", jami_matni(z, k)), ("💳", z["tolov"]), ("📍", manzil), ("📞", tel), ("📝", z["izoh"])) if x]
     if yoq:
         q.append("⚠️ Aniqlang: " + ", ".join(yoq))
-    if (yoq or z.get("shubha")) and ch.get("asl"):  # noaniq joyi bo'lsagina mijozning o'z gapi kerak
+    # Mijozning o'z gapi noaniq joyi bo'lsa kerak, ovoz esa xato eshitilgan bo'lishi mumkin.
+    if ch.get("asl") and (yoq or z.get("shubha") or "(ovozli xabar)" in ch["asl"] or "(videodagi xabar)" in ch["asl"]):
         q.append("💬 Mijoz: " + ch["asl"][-300:])
     if ch.get("tahrirlar"):
         q.append(f"✏️ {ch['tahrirlar'][-1]['ism']} tahrirladi")
@@ -277,7 +285,8 @@ class Lichka:
         self.mavzu_id = mavzu_id
         self.guruh_id, self.admin_id, self.malumot, self.model = guruh_id, admin_id, malumot, model
         self.ovoz_model = os.environ.get("OVOZ_MODEL", "gpt-transcribe")
-        # ANTHROPIC_API_KEY bo'lsa matn va rasmni Claude o'qiydi. Ovozni faqat OpenAI kaliti bor bo'lsa eshitadi.
+        # ANTHROPIC_API_KEY bo'lsa matn va rasmni Claude o'qiydi. Ovozni ElevenLabs (o'zbekchani eng yaxshi yozadi), bo'lmasa OpenAI eshitadi.
+        self.eleven = os.environ.get("ELEVENLABS_API_KEY")
         self.claude = claude or (AsyncAnthropic(timeout=90, max_retries=3) if os.environ.get("ANTHROPIC_API_KEY") else None)
         self.ai = ai or (AsyncOpenAI(api_key=openai_key, timeout=60, max_retries=3) if openai_key else None)
         self.fayl = os.path.join(papka, "lichka.json")
@@ -413,7 +422,7 @@ class Lichka:
             return
         if m.from_user.is_bot and not m.sender_chat:
             return
-        if not (m.text or m.caption or m.voice or m.audio or m.video_note or m.contact or m.location or m.photo or m.document):
+        if not (m.text or m.caption or m.voice or m.audio or m.video_note or m.video or m.contact or m.location or m.photo or m.document):
             return  # kim qo'shildi, stiker va h.k.
         await self.yoz(f"g:{m.chat.id}", m, c, tahrir, await self.xodimmi(m.from_user.id, c.bot),
                        conn=None, ism=m.chat.title, username=None, guruh=True, mavzu=m.message_thread_id if m.is_topic_message else None)
@@ -444,7 +453,7 @@ class Lichka:
             ch["karta"].setdefault("nomi", m.chat.title)
         matn = m.text or m.caption or ""
         nuqta = None if egadan else linkdagi_nuqta(matn)
-        if m.voice or m.audio or m.video_note:
+        if m.voice or m.audio or m.video_note or m.video:
             matn = (matn + " " + await self.ovoz(m, c)).strip()
         elif m.contact:
             matn = f"Telefon: {m.contact.phone_number} ({m.contact.first_name})"
@@ -473,10 +482,12 @@ class Lichka:
             self.rejala(kalit, c.bot)
 
     async def rasm_ol(self, kalit, m):
-        """Ba'zi mijozlar zakazni rasm qilib yuboradi, uni AI o'qiydi."""
+        """Ba'zi mijozlar zakazni rasm qilib yuboradi, uni AI o'qiydi. Videodan bitta kadri olinadi."""
         hujjat = getattr(m, "document", None)
         r = m.photo[-1] if getattr(m, "photo", None) else (
             hujjat if hujjat and (hujjat.mime_type or "").startswith("image/") else None)
+        video = getattr(m, "video", None) or getattr(m, "video_note", None)
+        r = r or (video and video.thumbnail)
         if not r or (r.file_size or 0) > 5_000_000:
             return
         try:
@@ -487,17 +498,36 @@ class Lichka:
             log.exception("Rasm olinmadi")
 
     async def ovoz(self, m, c):
-        if not self.ai:
-            return "[ovozli xabar, bot eshita olmadi]"
+        fayl, video = m.voice or m.audio or m.video_note or m.video, m.video_note or m.video
+        if not (self.eleven or self.ai) or (fayl.file_size or 0) > FAYL_CHEKI:
+            return OVOZSIZ
         try:
-            f = await (m.voice or m.audio or m.video_note).get_file()
-            b = io.BytesIO(bytes(await f.download_as_bytearray()))
-            b.name = "ovoz.ogg" if m.voice else "ovoz.mp4" if m.video_note else (m.audio.file_name or "ovoz.mp3")
-            r = await self.ai.audio.transcriptions.create(model=self.ovoz_model, file=b)
-            return "(ovozli xabar) " + r.text
+            b = io.BytesIO(bytes(await (await fayl.get_file()).download_as_bytearray()))
+            b.name = "ovoz.ogg" if m.voice else "ovoz.mp4" if video else (m.audio.file_name or "ovoz.mp3")
+            matn = await (self.eleven_eshit(b) if self.eleven else self.openai_eshit(b))
         except Exception:
             log.exception("Ovoz o'qilmadi")
-            return "[ovozli xabar, bot eshita olmadi]"
+            return OVOZSIZ
+        if not matn.strip():
+            return "[video yubordi, ovozi yo'q]" if video else OVOZSIZ
+        return f"({'videodagi' if video else 'ovozli'} xabar) {matn.strip()}"
+
+    async def openai_eshit(self, b):
+        return (await self.ai.audio.transcriptions.create(model=self.ovoz_model, file=b)).text
+
+    async def eleven_eshit(self, b):
+        async with httpx.AsyncClient(timeout=90) as h:
+            for urinish in range(3):
+                b.seek(0)
+                r = await h.post("https://api.elevenlabs.io/v1/speech-to-text", headers={"xi-api-key": self.eleven}, files={"file": (b.name, b)},
+                                 data={"model_id": "scribe_v3", "language_code": "uz", "secondary_language_codes": ["ru"], "numbers_format": "digits",
+                                       "tag_audio_events": "false", "timestamps_granularity": "none", "keyterms": list(OVOZ_SOZLARI)})
+                if r.status_code != 429 and r.status_code < 500:
+                    break
+                await asyncio.sleep(2 ** urinish)
+        if r.is_error:  # kalit yoki balans muammosi logda ko'rinsin
+            raise RuntimeError(f"ElevenLabs {r.status_code}: {r.text[:300]}")
+        return r.json()["text"]
 
     @staticmethod
     def oxirgi_matn(ch):
