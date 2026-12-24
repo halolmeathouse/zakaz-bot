@@ -269,7 +269,7 @@ def test_dumaloq_videodagi_shikoyat_guruhga_tushadi(s):
         s.ai.navbat = [dict(holat="shikoyat", javob="Uzr so'raymiz, menejer bog'lanadi", zakaz=z(mahsulotlar=[]))]
         await s.l.xabar(m(None, video_note=v), s.c); await asyncio.sleep(.1)
         assert s.ai.audio.transcriptions.create.call_args.kwargs["file"].name == "ovoz.mp4"
-        assert len(guruh(s)) == 1 and "shikoyati" in guruh(s)[0].args[1] and "qotib qolibdi" in guruh(s)[0].args[1]
+        assert len(guruh(s)) == 1 and "❗ Muammo" in guruh(s)[0].args[1] and "qotib qolibdi" in guruh(s)[0].args[1]
         assert "Uzr" in mijoz(s)[0].args[1] and not s.l.d["chatlar"][KALIT].get("zakaz")
     yur(f)
 
@@ -545,7 +545,7 @@ def test_menejer_nusxasi_savol_va_tikla(s):
         q = s.l.d["chatlar"][KALIT]["guruh_msg"]; assert q != yangi and s.l.d["tasdiq"][str(q)]["menejer"]["ha"]
         s.ai.navbat = [dict(holat="savol", javob="Savolingizni yetkazdim", zakaz=z())]
         await s.l.xabar(m(matn="Bugun keladimi"), s.c); await asyncio.sleep(.1)
-        assert any("Mijoz savoli" in str(a.args) and "Bugun keladimi" in str(a.args) for a in guruh(s))
+        assert any("❓ Savol" in str(a.args) and "Bugun keladimi" in str(a.args) for a in guruh(s))
     yur(f)
 
 
@@ -842,7 +842,7 @@ def test_topshiriq_sotuvchilar_guruhida(s):
         await s.l.topshiriq_bajarildi(N(callback_query=q), s.c); assert not s.l.d["topshiriqlar"]
         s.ai.navbat = [dict(holat="savol", javob="Yetkazdim", zakaz=z(mahsulotlar=[]))]
         await s.l.xabar(m("qarzim qancha"), s.c); await asyncio.sleep(.1)
-        assert any(a.args[0] == -8 and "Mijoz savoli" in a.args[1] for a in s.bot.send_message.call_args_list) and not guruh(s)
+        assert any(a.args[0] == -8 and "❓ Savol" in a.args[1] for a in s.bot.send_message.call_args_list) and not guruh(s)
     yur(f)
 
 
@@ -855,7 +855,7 @@ def test_shikoyat_muammolar_bolimiga(s):
             s.l.d["sinov_mijoz"] = [MIJOZ] if sinov else []
             s.ai.navbat = [dict(holat="shikoyat", mazmun="Donar hidlangan", javob="Uzr", zakaz=z(mahsulotlar=[]))]
             await s.l.xabar(m(None, caption="go'sht hidlangan", photo=[p]), s.c); await asyncio.sleep(.1)
-            a = [x for x in s.bot.send_message.call_args_list if "shikoyati" in x.args[1]][-1]
+            a = [x for x in s.bot.send_message.call_args_list if "❗ Muammo" in x.args[1]][-1]
             kutilgan = (ADMIN, None) if sinov else (GURUH, 1100)
             assert (a.args[0], a.kwargs["message_thread_id"]) == kutilgan and "Donar hidlangan" in a.args[1] and "go'sht hidlangan" in a.args[1].replace("&#x27;", "'")
             f = s.bot.send_photo.call_args

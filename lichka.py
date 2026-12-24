@@ -40,13 +40,14 @@ ZAKAZ_SXEMA = {
     "name": "lichka", "strict": True,
     "schema": {
         "type": "object", "additionalProperties": False,
-        "required": ["holat", "mazmun", "javob", "ovozli_javob", "cheklar", "zakaz", "filiallar"],
+        "required": ["holat", "mazmun", "mijoz_gapi", "javob", "ovozli_javob", "cheklar", "zakaz", "filiallar"],
         "properties": {
             "filiallar": {"type": "array", "items": {
                 "type": "object", "additionalProperties": False, "required": ["nomi", "nuqta"],
                 "properties": {"nomi": {"type": "string"}, "nuqta": {"type": "string"}}}},
             "holat": {"type": "string", "enum": ["yangi_zakaz", "zakaz_ozgardi", "zakaz_bekor", "shikoyat", "savol", "zakaz_emas"]},
             "mazmun": {"type": "string"},
+            "mijoz_gapi": {"type": "string"},
             "javob": {"type": "string"},
             "ovozli_javob": {"type": "string"},
             "cheklar": {"type": "array", "items": {
@@ -137,8 +138,11 @@ holat:
   Qarzi qancha ekani, hisob-kitob, akt sverka, "pul tushdimi", naqd berganini aytishi va menejer bilan gaplashmoqchi bo'lishi ham "savol".
 - zakaz_emas: salom, rahmat, chek, rekvizit so'rash, siz o'zingiz javob bera oladigan savol yoki boshqa narsa. Narx so'rash zakaz emas.
 Ma'nosi tushunarsiz xabar (masalan yolg'iz son) "savol" emas: zakaz_emas, javobda nimani nazarda tutganini so'rang.
-mazmun: faqat shikoyat va savolda, sotuvchi suhbatni ochmasdan tushunadigan bitta qisqa gap: mijoz nima so'rayapti yoki nimadan norozi
-  (mahsulot, miqdor, sana bilan, oldingi xabarlarni ham hisobga olib). Boshqa holatda bo'sh qator.
+mazmun: faqat shikoyat va savolda. Sotuvchi suhbatni ochmasdan darrov tushunadigan bitta sodda gap, 12 so'zgacha, lotin yozuvida: aniq nima bo'ldi yoki
+  nima so'ralyapti (mahsulot, miqdor, sana bilan, oldingi xabarlarni ham hisobga olib). "Mijoz ... deyapti" deb boshlamang, muammoning o'zini yozing:
+  "Shashliklar har xil o'lchamda kelyapti". Taxmin va xulosa qo'shmang. Boshqa holatda bo'sh qator.
+mijoz_gapi: faqat shikoyat va savolda. Mijozning shu masalaga oid o'z gaplari, uning so'zi va yozuvida, bitta matn qilib. So'zini almashtirmang va qo'shmang,
+  faqat aniq imlo xatosini va tinish belgisini tuzating. Salom, chek, lokatsiya, "[stiker]" kabi belgilar va masalaga aloqasi yo'q gaplarni tashlab keting.
 Guruhda bir nechta mijoz xodimi yozishi mumkin, har xil filialga so'ralsa, filialni mahsulot nomida yozing.
 Rasmda zakaz ro'yxati bo'lsa, undan o'qing. Chek, to'lov, yuk yoki lokatsiya rasmi zakaz emas.
 Doimiy mijozlar juda qisqa yozadi: "ertaga 5 kg 70/30" ham to'liq zakaz.
@@ -895,9 +899,9 @@ class Lichka:
             self.d["tasdiq"].get(str(ch.get("guruh_msg")), {})["eskirgan"] = True
         elif holat == "shikoyat":
             chek_raqami = {x["raqam"] for x in n.get("cheklar") or []}
-            await self.shikoyatga(bot, ch, self.murojaat("❗ Mijoz shikoyati", ch, n), [f for i, f in enumerate(asllar, 1) if i not in chek_raqami])
+            await self.shikoyatga(bot, ch, self.murojaat("❗ Muammo", ch, n), [f for i, f in enumerate(asllar, 1) if i not in chek_raqami])
         elif holat == "savol" and not self.menejer_yozyapti(ch):
-            await self.sotuvga(bot, ch, self.murojaat("❓ Mijoz savoli, lichkada javob bering", ch, n))
+            await self.sotuvga(bot, ch, self.murojaat("❓ Savol", ch, n))
         await self.joy_yangila(ch, bot)
         # Tahlil paytida yangi xabar kelgan bo'lsa, u keyingi navbatda ishlanadi.
         yangi_bor = len(ch["tarix"]) != soni or ch["tarix"][-1]["vaqt"] != oxirgi
@@ -1027,9 +1031,11 @@ class Lichka:
         await m.reply_text(("📋 Bajarilmagan ishlar:\n" + "\n".join(q))[:4000] if q else "✅ Hamma ish bajarilgan")
 
     def murojaat(self, sarlavha, ch, n):
-        mazmun = (n.get("mazmun") or "").strip()
-        return (f"{sarlavha}\n👤 {(ch.get('karta') or {}).get('nomi') or ch['ism']}" + (f" (@{ch['username']})" if ch.get("username") else "")
-                + (f"\n{mazmun}" if mazmun else "") + "\n\n💬 " + self.oxirgi_matn(ch))[:3500]
+        """Sotuvchilarga tushadigan muammo yoki savol: kim, nima bo'lgani va mijozning o'z gapi."""
+        nomi = ((ch.get("karta") or {}).get("nomi") or ch["ism"]) + (f" (@{ch['username']})" if ch.get("username") else "")
+        mazmun, gap = (n.get("mazmun") or "").strip(), (n.get("mijoz_gapi") or "").strip() or self.oxirgi_matn(ch)
+        q = [sarlavha, "", f"Mijoz: {nomi}"] + ([f"{sarlavha.split()[-1]}: {mazmun}"] if mazmun else []) + [f"Mijoz xabari: “{gap}”"]
+        return "\n".join(q)[:3500]
 
     async def shikoyatga(self, bot, ch, matn, fayllar=()):
         """Shikoyat rasmlari bilan "Muammolar" mavzusiga tushadi. /guruh pauzasi bunga tegishli emas."""
