@@ -744,3 +744,18 @@ def test_xodim_ovozni_botga_tashlasa_matni_chiqadi(s):
             if soni:
                 assert "yigirma kilo" in x.reply_text.call_args.args[0] and not guruh(s) and not s.l.d["chatlar"]
     yur(f)
+
+
+def test_admin_sinov_mijozi_bolib_yozadi(s):
+    async def f():
+        s.l.xodim[ADMIN] = True
+        x = m("20 kg donar", kim=ADMIN); x.chat = N(id=ADMIN, full_name="Lochin", username=None)
+        await s.l.xabar(x, s.c)
+        assert not s.l.d["chatlar"]
+        await s.l.sinov_mijozi(buyruq("/sinovmijoz"), s.c)
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="Qaysi kunga?", zakaz=z())]
+        await s.l.xabar(x, s.c); await asyncio.sleep(.1)
+        assert [a for a in s.bot.send_message.call_args_list if a.args[0] == ADMIN and a.kwargs.get("business_connection_id") and "Qaysi kunga?" in a.args[1]]
+        await s.l.sinov_mijozi(buyruq("/sinovmijoz"), s.c)
+        assert not s.l.d["sinov_mijoz"]
+    yur(f)

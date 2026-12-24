@@ -135,6 +135,8 @@ Aytilmagan maydon bo'sh qator bo'lsin.
   Aniq bo'lmasa mijoz yozganini o'zicha qoldiring. "pishgan", "xom", "yog'li", "60 sm" kabi belgilar nomida qolsin.
 - "Mijoz kartasi"dagi izoh sotuv bo'limining qoidasi: mijoz mahsulot yoki turini aytmasa, shu izohdan to'ldiring.
   Karta izohi ham yo'q va faqat miqdor aytilib, mahsulot aytilmagan bo'lsa ("yana 5 kg qo'shing"), nomi "?" bo'lsin va javobda qaysi mahsulot ekanini so'rang.
+- Miqdorlar zid bo'lib, qaysi biri to'g'riligi aytilmasa ("5 kilo", keyin "ellik kilo"), miqdor bo'sh, soni 0 bo'lsin, izohga "5 yoki 50 kg" deb yozing
+  va javobda qaysi biri to'g'riligini so'rang. "yo'q, 50 kilo bo'lsin", "yana 5 kg" kabi aniq o'zgartirish zid emas.
 - izoh: o'rash, taksi, "avvalgisidek" kabi muhim qo'shimcha gap. Juda qisqa yozing (10 so'zgacha), boshqa maydonda borini takrorlamang.
 - yetkazish: juda qisqa, "24.12 09:00" ko'rinishida; soat aytilmasa faqat sana. "ertaga" kabi so'zni sanaga aylantiring.
   Soat 00:00-05:00 da "ertaga" noaniq: "24.12 (ertaga dedi)" deb yozing. Filiallarga vaqt har xil bo'lsa: "24.12 09:00 Yunusobod, 12:00 Sergeli".
@@ -303,6 +305,7 @@ class Lichka:
         self.d.setdefault("guruh_matn", [])
         self.d.setdefault("tahrir", {})
         self.d.setdefault("narxsiz", [])
+        self.d.setdefault("sinov_mijoz", [])
         self.d.setdefault("narx_royxati", {})
         self.kechikkan, self.tahrirda = {}, set()
         if os.environ.get("XOTAM_ID"):
@@ -440,7 +443,8 @@ class Lichka:
         if conn.user.id not in self.d["egalar"] or m.sender_business_bot:
             return
         # Xodimlar bilan yozishmalar va Telegram'ning o'z xabarlari (kirish kodlari) o'qilmaydi.
-        if m.chat.id == 777000 or await self.xodimmi(m.chat.id, c.bot):
+        # Admin o'zini sinov mijozi qilib qo'ygan bo'lsa (/sinovmijoz), uning akkauntiga mijozdek javob beriladi.
+        if m.chat.id == 777000 or m.chat.id not in self.d["sinov_mijoz"] and await self.xodimmi(m.chat.id, c.bot):
             return
         egadan = m.from_user.id == conn.user.id
         if m.from_user.is_bot and not egadan:
@@ -1213,6 +1217,17 @@ class Lichka:
         await m.reply_text(f"Mijoz narxlari:\n{royxat or 'hozircha yoq'}\n\nNarx yozilmaydi: {', '.join(self.d['narxsiz']) or 'hozircha yoq'}"[:3800]
                            + "\n\nNarx qo'yish: /narx Mijoz; donar 50/50; 93000\nNarx yozilmasin: /narxsiz Mijoz")
 
+    async def sinov_mijozi(self, u, c):
+        """/sinovmijoz: admin akkaunti lichkada mijoz bo'lib ko'rinadi, qayta yozilsa yana xodim bo'ladi."""
+        m = u.effective_message
+        if m.chat.id != self.admin_id:
+            return
+        yoniq = self.admin_id not in self.d["sinov_mijoz"]
+        self.d["sinov_mijoz"] = [self.admin_id] if yoniq else []
+        self.saqla()
+        await m.reply_text("🧪 Endi siz sinov mijozisiz: Meat House lichkasiga yozsangiz, bot javob beradi. O'chirish: /sinovmijoz" if yoniq else
+                           "Sinov tugadi, bot sizga lichkada javob bermaydi.")
+
     async def guruh_pauza(self, u, c):
         """/guruh: bot guruhga yozishini to'xtatadi yoki qayta yoqadi. Pauzada hammasi adminga keladi."""
         m = u.effective_message
@@ -1423,6 +1438,6 @@ class Lichka:
         app.add_handler(CallbackQueryHandler(self.tahrir_sora, pattern="^lq$"))
         app.add_handler(CallbackQueryHandler(self.ruxsat, pattern="^lega:"))
         app.add_handler(CallbackQueryHandler(self.guruh_ruxsati, pattern="^lguruh:"))
-        for nom, f in (("id", self.guruh_id_ayt), ("mijoz", self.mijoz_kartasi), ("jim", self.jim), ("narx", self.narx), ("narxsiz", self.narx), ("guruh", self.guruh_pauza), ("elon", self.yangilik), ("sinov", self.sinov), ("yonalt", self.yonalt), ("tugma", self.tugma_qoy), ("qayta", self.qayta), ("tikla", self.tikla), ("xotam", self.lavozim), ("menejer", self.lavozim),
+        for nom, f in (("id", self.guruh_id_ayt), ("mijoz", self.mijoz_kartasi), ("jim", self.jim), ("narx", self.narx), ("narxsiz", self.narx), ("guruh", self.guruh_pauza), ("sinovmijoz", self.sinov_mijozi), ("elon", self.yangilik), ("sinov", self.sinov), ("yonalt", self.yonalt), ("tugma", self.tugma_qoy), ("qayta", self.qayta), ("tikla", self.tikla), ("xotam", self.lavozim), ("menejer", self.lavozim),
                        ("saboqlar", self.saboqlar), ("orgat", self.saboqlar), ("ochir", self.saboqlar)):
             app.add_handler(CommandHandler(nom, f))
