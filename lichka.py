@@ -472,8 +472,8 @@ class Lichka:
 
     async def xodimmi(self, uid, bot):
         """Sotuv guruhi a'zolari va ulangan akkauntlar xodim, qolganlar mijoz."""
-        if uid in self.d["egalar"]:
-            return True
+        if uid in self.d["egalar"] or str(uid) in {*self.sotuvchilar, *(i for odamlar in self.masul.values() for i, _ in odamlar)}:
+            return True  # bot hali ko'rmagan a'zoni Telegram "topilmadi" deydi, shuning uchun ro'yxat ham tekshiriladi
         if uid not in self.xodim:
             try:
                 a = await bot.get_chat_member(self.guruh_id, uid)

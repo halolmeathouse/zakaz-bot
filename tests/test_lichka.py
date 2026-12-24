@@ -849,6 +849,7 @@ def test_topshiriq_sotuvchilar_guruhida(s):
 def test_shikoyat_muammolar_bolimiga(s):
     async def f():
         s.l.masul = {"mahsulot": [["61", "Xotam aka"]], "yetkazish": [["62", "Vali"], ["63", "Gani"]]}
+        assert await s.l.xodimmi(62, s.bot) and not await s.l.xodimmi(64, s.bot)
         s.l.muammo_id, s.l.topshiriq_id, s.l.d["pauza"] = 1100, -8, True
         p = AsyncMock(); p.file_size, p.mime_type, p.file_id, p.file_unique_id = 10, None, "R", "u"
         p.get_file.return_value.download_as_bytearray.return_value = bytearray(b"r")
