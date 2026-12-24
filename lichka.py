@@ -144,6 +144,8 @@ mazmun: faqat shikoyat va savolda. Sotuvchi suhbatni ochmasdan darrov tushunadig
   "Shashliklar har xil o'lchamda kelyapti". Taxmin va xulosa qo'shmang. Boshqa holatda bo'sh qator.
 mijoz_gapi: faqat shikoyat va savolda. Mijozning shu masalaga oid o'z gaplari, uning so'zi va yozuvida, bitta matn qilib. So'zini almashtirmang va qo'shmang,
   faqat aniq imlo xatosini va tinish belgisini tuzating. Salom, chek, lokatsiya, "[stiker]" kabi belgilar va masalaga aloqasi yo'q gaplarni tashlab keting.
+  Mahsulot hidlangan, buzilgan yoki kimdir zaharlangan bo'lsa: mazmunni "🚨 XAVFLI:" bilan boshlang, mijoz uni ishlatayotgan yoki sotayotgan bo'lsa buni ham
+  mazmunda ayting va mijoz_gapi dan hech qachon tashlab ketmang.
 muammo_turi: faqat shikoyatda, boshqa holatda bo'sh ro'yxat.
   "mahsulot": sifati, ta'mi, hidi, o'lchami, tarkibi, pishgani, qadog'i. "yetkazish": kech keldi, kelmadi, manzil adashdi, haydovchi, yo'lda erib yoki buzilib kelgani.
   Mahsulot kam yoki boshqasi kelgan bo'lsa ikkalasi. Ikkalasiga ham kirmasa (narx, hisob-kitob, muomala) bo'sh.
@@ -193,6 +195,7 @@ javob: mijozga 1-3 gapli xushmuomala javob, mijoz yozgan til va yozuvda (o'zbek 
   yetkazib berish uchun Telegram lokatsiyasini va do'kon nomini so'rang (aytganini qayta so'ramang).
 - "Mijoz turi: doimiy" bo'lsa: do'kon nomi va telefonini so'ramang, menejerlar biladi.
 - Shikoyatga: uzr so'rang va gapini sotuv bo'limiga yetkazganingizni, menejer bog'lanishini ayting. Sabab yoki va'da aytmang.
+  Mahsulot hidlangan yoki buzilgan bo'lsa, menejer bog'languncha uni ishlatmasdan va sotmasdan alohida olib qo'yishini so'rang.
 - "[ovozli xabar, bot eshita olmadi]" bo'lsa: ovozni menejer eshitishini, zakaz bo'lsa yozib yuborishini so'rang.
 - Mijoz odam yoki menejer bilan gaplashmoqchi bo'lsa: menejerga yetkazganingizni, u shu yerda javob yozishini ayting.
 - Gapini sotuv bo'limiga yetkazdim deb faqat zakaz, "shikoyat" va "savol" holatida yozing, boshqasida bu yolg'on bo'ladi.
