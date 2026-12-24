@@ -273,6 +273,10 @@ def filial_andozasi(z, k):
 def zakaz_matni(ch, sarlavha=""):
     """Guruhdagi zakaz: iloji boricha qisqa."""
     z, k, yangi = ch["zakaz"], ch.get("karta") or {}, yangimi(ch)
+    if k.get("asl_matn") and ch.get("asl"):
+        # Bu mijoz zakazini o'zi to'liq shablonda yozadi, menejerlar ham o'zgartirmay ko'chirib kelgan.
+        q = [sarlavha.strip(" :"), ch["asl"], f"✏️ {ch['tahrirlar'][-1]['ism']}: {ch['tahrirlar'][-1]['matn']}" if ch.get("tahrirlar") else ""]
+        return "\n".join(x for x in q if x)[:4000]
     filial = filial_andozasi(z, k)
     if filial:
         # Menejerlar shu mijozni qanday yozib kelgan bo'lsa, shunday: sana, filial, mahsulot. Odatdagi soat yozilmaydi.
@@ -677,7 +681,7 @@ class Lichka:
         """Mijozning oxirgi javobdan keyin yozganlari, o'zgarishsiz."""
         q = []
         for t in reversed(ch["tarix"]):
-            if t["kim"] != "mijoz":
+            if t["kim"] != "mijoz" or t["vaqt"] <= ch.get("ishlangan", ""):
                 break
             q.insert(0, t["matn"])
         return "\n".join(q)
@@ -960,7 +964,11 @@ class Lichka:
                 await self.guruhga(kalit, ch, bot)
         elif holat == "zakaz_ozgardi" and n["zakaz"]["mahsulotlar"] and n["zakaz"] != joriy:
             ch["zakaz"] = n["zakaz"]
-            ch["asl"] = (ch.get("asl", "") + "\n" + self.oxirgi_matn(ch)).strip()
+            yangi_matn = self.oxirgi_matn(ch)
+            if (ch.get("karta") or {}).get("asl_matn") and "(xabarini tuzatdi) " in yangi_matn:
+                ch["asl"] = yangi_matn.rsplit("(xabarini tuzatdi) ", 1)[1]  # xabarning o'zi tuzatilgan, eskisi kerak emas
+            else:
+                ch["asl"] = (ch.get("asl", "") + "\n" + yangi_matn).strip()
             if ch.get("kechik"):
                 self.saqla()  # hali guruhga tushmagan, vaqti kelganda yangi holati tushadi
             elif not ch.get("guruh_msg") and KECHIK_SOAT[0] <= hozir().hour < KECHIK_SOAT[1]:
@@ -971,7 +979,7 @@ class Lichka:
             tushgan = not ch.get("kechik") or ch["kechik"]["ozgardi"] or await self.tashlanganmi(ch)
             ch["kechik"] = None
             if tushgan:
-                await self.guruhga_yoz(bot, ch, f"❌ {ch['ism']} zakazni bekor qildi",
+                await self.guruhga_yoz(bot, ch, f"❌ {ch['zakaz']['mijoz'] if ch.get('guruh') and ch['zakaz'] and ch['zakaz']['mijoz'] else ch['ism']} zakazni bekor qildi",
                                        reply_to_message_id=ch.get("guruh_msg"), allow_sending_without_reply=True)
             ch["zakaz"] = None
             self.d["tasdiq"].get(str(ch.get("guruh_msg")), {})["eskirgan"] = True
@@ -1010,6 +1018,10 @@ class Lichka:
                 await self.javob(ch, matn, bot, ruxsatli=True)
         elif n["javob"].strip() and not aralashmasin and not menejer_shu_yerda and not ch["kutmoqda"] and not ch.get("jim"):
             await self.javob(ch, n["javob"].strip(), bot, ovoz=n.get("ovozli_javob", "").strip())
+
+        if ch.get("guruh"):
+            ch["ishlangan"] = oxirgi  # bot guruhda jim bo'lsa ham, eski xabarlar keyingi zakazga qo'shilib qolmasin
+            self.saqla()
 
     # ---- to'lov cheklari ----
     async def chek_tashla(self, kalit, ch, x, asl, bot):
@@ -1730,7 +1742,7 @@ class Lichka:
             yangi = json.loads(bytes(await f.download_as_bytearray()).decode("utf-8"))
             yangi = {str(int(k)): {a: str(v[a]) for a in ("nomi", "manzil", "telefon", "izoh") if v.get(a)}
                      | ({"lokatsiya": [float(x) for x in v["lokatsiya"]]} if v.get("lokatsiya") else {})
-                     | {a: True for a in ("eski", "guruhga", "javob_beradi") if v.get(a)} | {a: v[a] for a in ("andoza", "odatiy_vaqt", "tayyor_javob", "yopiq") if v.get(a)}
+                     | {a: True for a in ("eski", "guruhga", "javob_beradi", "asl_matn") if v.get(a)} | {a: v[a] for a in ("andoza", "odatiy_vaqt", "tayyor_javob", "yopiq") if v.get(a)}
                      | ({"filiallar": {str(n): [float(x) for x in p] for n, p in v["filiallar"].items()}} if v.get("filiallar") else {})
                      for k, v in yangi.items()}
         except Exception:

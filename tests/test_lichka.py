@@ -960,3 +960,26 @@ def test_guruhda_zakazga_chiroyli_javob(s):
         await ber(63, "salom hammaga")
         assert len(tarmoq()) == 3
     yur(f)
+
+
+def test_mijoz_shabloni_ozgarishsiz_tushadi(s):
+    async def f():
+        s.l.d["mavzular"] = {"tarmoq": 58}
+        k = dict(nomi="Tarmoq", asl_matn=True, andoza={"Novza": "Novza"}, filiallar={"Novza": [41.29, 69.22]})
+        s.l.d["chatlar"]["g:-7:60"] = ch = dict(chat_id=-7, conn=None, ism="GURUH", guruh=True, zakaz=None, kutmoqda=True, yangi_mijoz=False, karta=k, tarix=[])
+        def yoz(matn, vaqt):
+            ch["tarix"].append(dict(kim="mijoz", matn=matn, nom="Vali", vaqt=vaqt)); ch["kutmoqda"] = True
+            return s.l.ishla("g:-7:60", s.bot)
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z(mijoz="Tarmoq Novza")), dict(holat="yangi_zakaz", javob="", zakaz=z(mijoz="Tarmoq Novza")),
+                       dict(holat="zakaz_ozgardi", javob="", zakaz=z(mijoz="Tarmoq Novza", izoh="6 kg")), dict(holat="zakaz_bekor", javob="", zakaz=z(mahsulotlar=[]))]
+        await yoz("Додо 6 Новза\nДонар 4 кг", "2026-12-24T10:00:00+05:00")
+        await yoz("Додо 6 Новза\nДонар 5 кг", "2026-12-24T10:10:00+05:00")
+        a = guruh(s)
+        assert [x.args[1] for x in a] == ["Додо 6 Новза\nДонар 4 кг", "Додо 6 Новза\nДонар 5 кг"] and a[1].kwargs["message_thread_id"] == 58
+        assert [x.text for q in a[1].kwargs["reply_markup"].inline_keyboard for x in q] == ["🧭 Yandex Navigator"]
+        await yoz("(xabarini tuzatdi) Додо 6 Новза\nДонар 6 кг", "2026-12-24T10:20:00+05:00")
+        assert s.bot.edit_message_text.call_args.args[0] == "Додо 6 Новза\nДонар 6 кг"
+        await yoz("Заказ отменил", "2026-12-24T10:30:00+05:00")
+        assert guruh(s)[-1].args[1] == "❌ Tarmoq Novza zakazni bekor qildi"
+        assert not [x for x in s.bot.send_message.call_args_list if x.args[0] == -7]
+    yur(f)
