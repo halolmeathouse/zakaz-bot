@@ -42,7 +42,7 @@ Sotuv guruhi a'zolari xodim hisoblanadi, qolganlar mijoz. Mijoz guruhida bot faq
 - `/sinov matn`: admin botning o'ziga yozadi. Bot zakazni qanday tushunganini ko'rsatadi, guruhga hech narsa ketmaydi.
 - Bot mijozga yozgan har bir javob adminga ham ovozsiz boradi. Admin o'sha xabarga reply qilib to'g'risini yozsa, bot eslab qoladi. `/saboqlar` ro'yxat, `/orgat matn` yangi qoida, `/ochir 3` o'chirish.
 - To'lov: mijoz chekni (rasm yoki PDF) yuborsa, bot uni kimdan ekani va summasi bilan `XARAJAT_ID` guruhiga tashlaydi. "✅ Pul tushdi" bosilsa, mijozga xabar boradi. Karta yoki hisob raqamini admin botga `/rekvizit ...` deb yozadi, AI uni ko'rmaydi.
-- Sotuvchilar guruhi (`TOPSHIRIQ_ID`, `SOTUVCHILAR=id:ism,id:ism`): admin shu yerda yozgan yoki ovozda aytgan topshiriqni bot har kimga alohida "✅ Bajarildi" tugmasi bilan yozadi. Mijoz savoli va shikoyati ham shu yerga tushadi. `/topshiriqlar`: bajarilmaganlari.
+- Sotuvchilar guruhi (`TOPSHIRIQ_ID`, `SOTUVCHILAR=id:ism,id:ism`): admin shu yerda yozgan yoki ovozda aytgan topshiriqni bot har kimga alohida "✅ Bajarildi" tugmasi bilan yozadi. Mijoz savoli ham shu yerga tushadi, shikoyati esa rasmlari bilan sotuv guruhidagi `MUAMMO_ID` mavzusiga (pauza paytida ham). `/topshiriqlar`: bajarilmaganlari.
 - `/elon matn`: admin uchun, masalan bayramda ishlamaydigan kunlar. Bot javobda hisobga oladi.
 
 ## Qanday ishlaydi

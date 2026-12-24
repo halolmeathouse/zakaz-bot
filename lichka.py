@@ -40,12 +40,13 @@ ZAKAZ_SXEMA = {
     "name": "lichka", "strict": True,
     "schema": {
         "type": "object", "additionalProperties": False,
-        "required": ["holat", "javob", "ovozli_javob", "cheklar", "zakaz", "filiallar"],
+        "required": ["holat", "mazmun", "javob", "ovozli_javob", "cheklar", "zakaz", "filiallar"],
         "properties": {
             "filiallar": {"type": "array", "items": {
                 "type": "object", "additionalProperties": False, "required": ["nomi", "nuqta"],
                 "properties": {"nomi": {"type": "string"}, "nuqta": {"type": "string"}}}},
             "holat": {"type": "string", "enum": ["yangi_zakaz", "zakaz_ozgardi", "zakaz_bekor", "shikoyat", "savol", "zakaz_emas"]},
+            "mazmun": {"type": "string"},
             "javob": {"type": "string"},
             "ovozli_javob": {"type": "string"},
             "cheklar": {"type": "array", "items": {
@@ -135,6 +136,9 @@ holat:
   javob beradi deb va'da qilsangiz, holat zakaz_emas bo'lmasin: aks holda menejerlar bundan xabarsiz qoladi.
   Qarzi qancha ekani, hisob-kitob, akt sverka, "pul tushdimi", naqd berganini aytishi va menejer bilan gaplashmoqchi bo'lishi ham "savol".
 - zakaz_emas: salom, rahmat, chek, rekvizit so'rash, siz o'zingiz javob bera oladigan savol yoki boshqa narsa. Narx so'rash zakaz emas.
+Ma'nosi tushunarsiz xabar (masalan yolg'iz son) "savol" emas: zakaz_emas, javobda nimani nazarda tutganini so'rang.
+mazmun: faqat shikoyat va savolda, sotuvchi suhbatni ochmasdan tushunadigan bitta qisqa gap: mijoz nima so'rayapti yoki nimadan norozi
+  (mahsulot, miqdor, sana bilan, oldingi xabarlarni ham hisobga olib). Boshqa holatda bo'sh qator.
 Guruhda bir nechta mijoz xodimi yozishi mumkin, har xil filialga so'ralsa, filialni mahsulot nomida yozing.
 Rasmda zakaz ro'yxati bo'lsa, undan o'qing. Chek, to'lov, yuk yoki lokatsiya rasmi zakaz emas.
 Doimiy mijozlar juda qisqa yozadi: "ertaga 5 kg 70/30" ham to'liq zakaz.
@@ -322,6 +326,7 @@ class Lichka:
         self.claude = claude or (AsyncAnthropic(timeout=90, max_retries=3) if os.environ.get("ANTHROPIC_API_KEY") else None)
         self.ai = ai or (AsyncOpenAI(api_key=openai_key, timeout=60, max_retries=3) if openai_key else None)
         self.topshiriq_id = int(os.environ.get("TOPSHIRIQ_ID") or 0)  # sotuvchilar guruhi: topshiriq va mijoz savollari
+        self.muammo_id = int(os.environ.get("MUAMMO_ID") or 0)  # sotuv guruhidagi "Muammolar" mavzusi: shikoyatlar
         self.xarajat_id = int(os.environ.get("XARAJAT_ID") or 0)  # cheklar tushadigan guruh
         # SOTUVCHILAR="123:Ali,456:Vali"
         self.sotuvchilar = dict(x.strip().split(":", 1) for x in os.environ.get("SOTUVCHILAR", "").split(",") if ":" in x)
@@ -889,11 +894,10 @@ class Lichka:
             ch["zakaz"] = None
             self.d["tasdiq"].get(str(ch.get("guruh_msg")), {})["eskirgan"] = True
         elif holat == "shikoyat":
-            await self.sotuvga(bot, ch, (f"❗ Mijoz shikoyati\n👤 {(ch.get('karta') or {}).get('nomi') or ch['ism']}\n\n"
-                                             + self.oxirgi_matn(ch))[:4000])
+            chek_raqami = {x["raqam"] for x in n.get("cheklar") or []}
+            await self.shikoyatga(bot, ch, self.murojaat("❗ Mijoz shikoyati", ch, n), [f for i, f in enumerate(asllar, 1) if i not in chek_raqami])
         elif holat == "savol" and not self.menejer_yozyapti(ch):
-            await self.sotuvga(bot, ch, (f"❓ Mijoz savoli, lichkada javob bering\n👤 {(ch.get('karta') or {}).get('nomi') or ch['ism']}"
-                                             + (f" (@{ch['username']})" if ch.get("username") else "") + "\n\n" + self.oxirgi_matn(ch))[:4000])
+            await self.sotuvga(bot, ch, self.murojaat("❓ Mijoz savoli, lichkada javob bering", ch, n))
         await self.joy_yangila(ch, bot)
         # Tahlil paytida yangi xabar kelgan bo'lsa, u keyingi navbatda ishlanadi.
         yangi_bor = len(ch["tarix"]) != soni or ch["tarix"][-1]["vaqt"] != oxirgi
@@ -985,15 +989,16 @@ class Lichka:
         for x in ishlar[:10]:
             await self.topshiriq_ber(c.bot, self.topshiriq_id, x["ish"].strip(), x["kimga"] if x["kimga"] in self.sotuvchilar else "", x["muddat"].strip())
 
-    async def topshiriq_ber(self, bot, chat, ish, kimga="", muddat=""):
+    async def topshiriq_ber(self, bot, chat, ish, kimga="", muddat="", mavzu=None):
         kim = f'<a href="tg://user?id={kimga}">{html.escape(self.sotuvchilar[kimga])}</a>: ' if kimga else ""
         matn = ("" if ish[:1] in "❗❓" else "📌 ") + kim + html.escape(ish[:3500]) + (f"\n⏰ {html.escape(muddat)}" if muddat else "")
-        y = await bot.send_message(chat, matn, parse_mode="HTML",
+        y = await bot.send_message(chat, matn, parse_mode="HTML", message_thread_id=mavzu,
                                    reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("✅ Bajarildi", callback_data="ltop")]]))
         self.d["topshiriqlar"][f"{chat}:{y.message_id}"] = {"html": matn, "ish": ish[:200], "kimga": kimga, "muddat": muddat, "vaqt": hozir().isoformat()}
         for k in list(self.d["topshiriqlar"])[:-500]:
             del self.d["topshiriqlar"][k]
         self.saqla()
+        return y
 
     async def topshiriq_bajarildi(self, u, c):
         q = u.callback_query
@@ -1014,8 +1019,31 @@ class Lichka:
         if m.chat.id not in (self.topshiriq_id, self.admin_id):
             return
         q = [f"{i}. {self.sotuvchilar.get(x['kimga'], 'Hammaga')}: {x['ish']}" + (f" (⏰ {x['muddat']})" if x["muddat"] else "")
-             for i, x in enumerate((x for k, x in self.d["topshiriqlar"].items() if k.startswith(f"{self.topshiriq_id}:")), 1)]
+             for i, x in enumerate((x for k, x in self.d["topshiriqlar"].items() if not k.startswith(f"{self.admin_id}:")), 1)]
         await m.reply_text(("📋 Bajarilmagan ishlar:\n" + "\n".join(q))[:4000] if q else "✅ Hamma ish bajarilgan")
+
+    def murojaat(self, sarlavha, ch, n):
+        mazmun = (n.get("mazmun") or "").strip()
+        return (f"{sarlavha}\n👤 {(ch.get('karta') or {}).get('nomi') or ch['ism']}" + (f" (@{ch['username']})" if ch.get("username") else "")
+                + (f"\n{mazmun}" if mazmun else "") + "\n\n💬 " + self.oxirgi_matn(ch))[:3500]
+
+    async def shikoyatga(self, bot, ch, matn, fayllar=()):
+        """Shikoyat rasmlari bilan "Muammolar" mavzusiga tushadi. /guruh pauzasi bunga tegishli emas."""
+        if not self.muammo_id:
+            return await self.sotuvga(bot, ch, matn)
+        sinov = ch["chat_id"] in self.d["sinov_mijoz"]
+        chat, mavzu = (self.admin_id, None) if sinov else (self.guruh_id, self.muammo_id)
+        try:
+            y = await self.topshiriq_ber(bot, chat, matn, mavzu=mavzu)
+        except TelegramError:
+            log.exception("Shikoyat Muammolar bo'limiga ketmadi")
+            return await self.sotuvga(bot, ch, matn)
+        for f in filter(None, fayllar):
+            try:
+                await (bot.send_photo if f["tur"] == "photo" else bot.send_document)(
+                    chat, f["id"], message_thread_id=mavzu, reply_to_message_id=y.message_id)
+            except TelegramError:
+                log.exception("Shikoyat rasmi ketmadi")
 
     async def sotuvga(self, bot, ch, matn):
         """Mijoz savoli yoki shikoyati: sotuvchilar guruhi ulangan bo'lsa topshiriq bo'lib tushadi, bo'lmasa odatdagi joyga."""

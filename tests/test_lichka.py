@@ -841,3 +841,20 @@ def test_topshiriq_sotuvchilar_guruhida(s):
         await s.l.xabar(m("qarzim qancha"), s.c); await asyncio.sleep(.1)
         assert any(a.args[0] == -8 and "Mijoz savoli" in a.args[1] for a in s.bot.send_message.call_args_list) and not guruh(s)
     yur(f)
+
+
+def test_shikoyat_muammolar_bolimiga(s):
+    async def f():
+        s.l.muammo_id, s.l.topshiriq_id, s.l.d["pauza"] = 1100, -8, True
+        p = AsyncMock(); p.file_size, p.mime_type, p.file_id, p.file_unique_id = 10, None, "R", "u"
+        p.get_file.return_value.download_as_bytearray.return_value = bytearray(b"r")
+        for sinov in (False, True):
+            s.l.d["sinov_mijoz"] = [MIJOZ] if sinov else []
+            s.ai.navbat = [dict(holat="shikoyat", mazmun="Donar hidlangan", javob="Uzr", zakaz=z(mahsulotlar=[]))]
+            await s.l.xabar(m(None, caption="go'sht hidlangan", photo=[p]), s.c); await asyncio.sleep(.1)
+            a = [x for x in s.bot.send_message.call_args_list if "shikoyati" in x.args[1]][-1]
+            kutilgan = (ADMIN, None) if sinov else (GURUH, 1100)
+            assert (a.args[0], a.kwargs["message_thread_id"]) == kutilgan and "Donar hidlangan" in a.args[1] and "go'sht hidlangan" in a.args[1].replace("&#x27;", "'")
+            f = s.bot.send_photo.call_args
+            assert f.args == (kutilgan[0], "R") and f.kwargs["message_thread_id"] == kutilgan[1]
+    yur(f)
