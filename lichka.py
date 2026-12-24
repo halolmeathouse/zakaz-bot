@@ -1142,7 +1142,8 @@ class Lichka:
         """Admin aytgan narxlar va "narxi yozilmaydi" belgisi mijoz kartasiga nomi bo'yicha qo'yiladi."""
         karta = ch.setdefault("karta", {})
         nomlar = [sodda(x) for x in (karta.get("nomi"), (ch.get("zakaz") or {}).get("mijoz"), ch.get("ism")) if x]
-        mos = lambda n: any(sodda(n) in x for x in nomlar)
+        # "=Nom": qisqa nom boshqa mijoz nomi ichida ham uchragani uchun faqat to'liq mos kelsa
+        mos = lambda n: sodda(n) in nomlar if n.startswith("=") else any(sodda(n) in x for x in nomlar)
         karta.pop("narxsiz", None)
         if any(mos(n) for n in self.d["narxsiz"]):
             karta["narxsiz"] = True

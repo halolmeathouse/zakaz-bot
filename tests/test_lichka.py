@@ -690,6 +690,10 @@ def test_mijoz_narxi_va_narxsiz(s):
         ch = zakaz({"karta": {"nomi": "Darxan burger"}}, mahsulotlar=[{"nomi": "Donar 50/50 go'sht", "miqdor": "10 kg", "narx": 93000, "soni": 10}])
         s.l.narx_tayyorla(ch)
         assert ch["karta"]["narxlar"] == {"Donar 50/50": 93000} and "Jami: 930 000 so'm" in L.zakaz_matni(ch)
+        await s.l.narx(buyruq("/narx =D-burger; strips; 73 000"), s.c)
+        for nom, narxlar in (("Gold burger", {}), ("D-Burger", {"strips": 73000})):
+            ch = zakaz({"karta": {"nomi": nom}}, mijoz=nom); s.l.narx_tayyorla(ch)
+            assert ch["karta"].get("narxlar", {}) == narxlar
         await s.l.narx(buyruq("/narxsiz maxway"), s.c)
         assert not s.l.d["narxsiz"]
     yur(f)
