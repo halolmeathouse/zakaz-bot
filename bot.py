@@ -51,8 +51,8 @@ Mahsulotlar va narxlar (so'm/kg yoki dona):
 9. Donar 90/10% qiyma — 80,000 so'm/kg
 10. Donar 100% qiyma — 75,000 so'm/kg
 11. Mol go'shtidan kotlet 100gr — 9,000 so'm/dona
-12. Mol go'shtidan kotlet 120gr — 10,200 so'm/dona
-13. Donar tovuq go'shtidan — 57,000 so'm/kg
+12. Mol go'shtidan kotlet 120gr — 10,800 so'm/dona
+13. Donar tovuq go'shtidan — 65,000 so'm/kg
 14. Tovuq kotleti 100gr — 5,500 so'm/dona
 15. Klassik naggets — 73,000 so'm/kg
 16. Achchiq naggets — 73,000 so'm/kg
