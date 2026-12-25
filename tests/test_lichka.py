@@ -468,7 +468,7 @@ def test_kunduzi_menejerni_kutadi(s, monkeypatch):
         assert mijoz(s) and not guruh(s)  # mijozga darrov javob, guruhga hali yo'q
         await asyncio.sleep(.25)
         assert len(guruh(s)) == 1  # menejer tashlamadi, bot tashladi
-        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z()), dict(raqam=1)]
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z()), dict(raqam=1, aniq=True, farq="", toliq=True)]
         await s.l.xabar(m("ertaga 20 kg"), s.c); await asyncio.sleep(.1); menejer("Yangi buyurtma: Ali 20 kg donar")
         await asyncio.sleep(.3)
         assert len(guruh(s)) == 2 and "tasdiqlash" in guruh(s)[1].args[1] and not s.l.d["chatlar"][KALIT]["kechik"]
@@ -543,7 +543,7 @@ def test_menejer_nusxasi_savol_va_tikla(s):
         def u(**k):
             return N(**{**dict(business_connection=None, business_message=None, edited_business_message=None, message=None, my_chat_member=None,
                                edited_message=None, deleted_business_messages=None), **k})
-        s.ai.navbat = [dict(raqam=1)]
+        s.ai.navbat = [dict(raqam=1, aniq=True, farq="", toliq=True)]
         await s.l.update(u(message=x), s.c)
         yangi = s.l.d["chatlar"][KALIT]["guruh_msg"]
         assert yangi != eski and str(eski) not in s.l.d["tasdiq"] and s.l.d["tasdiq"][str(yangi)]["menejer"]["ha"]
@@ -804,7 +804,7 @@ def test_chek_xarajat_guruhiga_tushadi(s):
         def rasm(uid):
             p = AsyncMock(); p.file_size, p.mime_type, p.file_id, p.file_unique_id = 10, None, "F" + uid, uid
             p.get_file.return_value.download_as_bytearray.return_value = bytearray(b"r"); return p
-        chek = dict(raqam=1, summa=2500000, sana="24.12 14:30", izoh="")
+        chek = dict(raqam=1, summa=2500000, sana="24.12 14:30", izoh="", aniq=True, farq="", toliq=True)
         for uid in ("a", "a"):  # bitta chek ikki marta kelsa ham bir marta tushadi
             s.ai.navbat = [dict(holat="zakaz_emas", javob="Rahmat, chek buxgalteriyaga yuborildi", cheklar=[chek, dict(chek, raqam=5)], zakaz=z(mahsulotlar=[]))]
             await s.l.xabar(m(None, photo=[rasm(uid)]), s.c); await asyncio.sleep(.1)
@@ -1146,7 +1146,7 @@ def test_guruhda_dubl_zakaz_bolmaydi(s):
         def belgi(): return [a.args[1] for a in guruh(s) if "id=5" in a.args[1]]
         # Menejer oldin yozgan: bot tashlamaydi, miqdor farqini aytadi
         i = await menejer("Bek 5 kg donar")
-        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z()), dict(raqam=1, aniq=True, farq="Mijoz 1 kg yozgan, menejer 5 kg yozgan")]
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z()), dict(raqam=1, aniq=True, farq="Mijoz 1 kg yozgan, menejer 5 kg yozgan", toliq=True)]
         await s.l.xabar(m("1 kg"), s.c); await asyncio.sleep(.1)
         assert not tola() and "5 kg yozgan" in belgi()[0] and guruh(s)[-1].kwargs["reply_to_message_id"] == i
         # O'sha mijozning keyingi zakazi oldingisining nusxasi deb olinmaydi (AI dan so'ralmaydi ham)
@@ -1157,13 +1157,19 @@ def test_guruhda_dubl_zakaz_bolmaydi(s):
         # Bot tashlaganidan keyin menejer ham yozdi: izoh va boshqa bo'lim tegmaydi, nusxada bot o'zinikini qisqartiradi
         await menejer("bu 20 kg emas", javob=N(message_id=eski)); await menejer("Bek 20 kg", mavzu=10)
         assert s.l.d["chatlar"][KALIT]["guruh_msg"] == eski
-        await menejer("Bek 20 kg donar", tekshir=dict(raqam=1, aniq=False, farq=""))
+        await menejer("Bek 20 kg donar", tekshir=dict(raqam=1, aniq=False, farq="", toliq=True))
         assert f"/{eski}" in belgi()[-1] and s.l.d["chatlar"][KALIT]["guruh_msg"] == eski
-        await menejer("Bek 20 kg donar", tekshir=dict(raqam=1, aniq=True, farq=""))
+        await menejer("Bek 20 kg donar", tekshir=dict(raqam=1, aniq=True, farq="", toliq=True))
         assert s.bot.edit_message_text.call_args.kwargs["message_id"] == eski and s.l.d["chatlar"][KALIT]["guruh_msg"] != eski
+        # Menejer bir qismini yozmagan: bot zakazi to'liq holida va tugmasi bilan qoladi
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z())]; s.l.d["guruh_matn"] = []
+        await s.l.xabar(m("3 filial"), s.c); await asyncio.sleep(.1)
+        qoldi, n = s.l.d["chatlar"][KALIT]["guruh_msg"], s.bot.edit_message_text.call_count
+        await menejer("yunusobod 100ta", tekshir=dict(raqam=1, aniq=True, toliq=False, farq="Sergeli 200 ta yozilmagan"))
+        assert s.bot.edit_message_text.call_count == n and s.l.d["chatlar"][KALIT]["guruh_msg"] == qoldi and "Sergeli" in belgi()[-1]
         # Nomi boshqacha, faqat miqdori mos: zakaz yo'qolmaydi, lekin ogohlantiradi
         await menejer("Kafe 555: 300 kg")
-        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z()), dict(raqam=1, aniq=False, farq="")]
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z()), dict(raqam=1, aniq=False, farq="", toliq=True)]
         await s.l.xabar(m("300 kg"), s.c); await asyncio.sleep(.1)
-        assert len(tola()) == 2 and "Ehtimol" in belgi()[-1]
+        assert len(tola()) == 3 and "Ehtimol" in belgi()[-1]
     yur(f)
