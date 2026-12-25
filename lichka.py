@@ -723,7 +723,7 @@ class Lichka(Yordamchi, Hisobot, Qolda):
         zakazlar = [(f, matn)] if f else self.tarmoq_matni(tarmoq, matn) if undan and not rasmli else []
         for f, x in zakazlar:
             kalit = f"{conn.user.id}:{m.chat.id}-{sodda(f['nomi'])}"
-            karta = {"nomi": f["nomi"], "faqat_zakaz": True, "tarmoq_filiali": True, "narxsiz": True, "izoh": tarmoq.get("izoh", ""), "sinov": bool(tarmoq.get("sinov")), "qabul_javobi": tarmoq.get("qabul_javobi", ""),
+            karta = {"nomi": f["nomi"], "qisqa": f["sozlar"][0], "faqat_zakaz": True, "tarmoq_filiali": True, "narxsiz": True, "izoh": tarmoq.get("izoh", ""), "sinov": bool(tarmoq.get("sinov")), "qabul_javobi": tarmoq.get("qabul_javobi", ""),
                      **{k: f[k] for k in ("telefon", "lokatsiya") if f.get(k)}}
             self.d["chatlar"].setdefault(kalit, {"tarix": [], "zakaz": None, "yangi_mijoz": False})["karta"] = karta
             await self.yoz(kalit, m, c, tahrir, False, matni=x, conn=cid, ism=f["nomi"], username=None)
@@ -1305,12 +1305,13 @@ class Lichka(Yordamchi, Hisobot, Qolda):
         """Filiallar birin-ketin tushadi: har biriga alohida emas, tinchigach hammasiga bitta javob."""
         async def kut():
             await asyncio.sleep(TARMOQ_JAVOB)
+            self.vazifa.pop(f"tarmoq:{chat_id}", None)  # endi yangi filial bu javobni to'xtatib qo'ymaydi
             tushgan = [x for x in self.d["chatlar"].values() if x.get("aytilmagan") and x["chat_id"] == chat_id]
             if not tushgan:
                 return
             for x in tushgan:
                 x["aytilmagan"] = False  # javob ketmasa ham qayta-qayta yozilmasin
-            nomlar = ", ".join(x["karta"]["nomi"].partition(" ")[2].strip("()") or x["karta"]["nomi"] for x in tushgan)
+            nomlar = ", ".join(x["karta"].get("qisqa") or x["karta"]["nomi"] for x in tushgan)  # hamkorning o'zi yozadigan nomlar
             await self.javob(tushgan[-1], tushgan[-1]["karta"]["qabul_javobi"].replace("[filiallar]", nomlar), bot, kuzatsin=False, hamkorga=True)
             self.saqla()
         eski = self.vazifa.get(f"tarmoq:{chat_id}")

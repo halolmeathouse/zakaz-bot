@@ -1677,7 +1677,7 @@ def test_tarmoq_zakazlariga_bitta_javob(s, monkeypatch):
         await s.l.xabar(m("ц1 - 5кг\nц6 - 7кг", forward_origin=N(sender_user=N(id=77))), s.c); await asyncio.sleep(.15)
         assert len(guruh(s)) == 2 and not mijoz(s)
         await asyncio.sleep(.35)
-        assert len(mijoz(s)) == 1 and "Tarmoq qabul qilindi: Ц1, ЖК" in str(mijoz(s)[0])
+        assert len(mijoz(s)) == 1 and "Tarmoq qabul qilindi: ц1, ц6" in str(mijoz(s)[0])
         # Bot o'chib yonsa ham aytilmagan javob yo'qolmaydi, aytilgani takrorlanmaydi
         await s.l.davom(N(bot=s.bot)); await asyncio.sleep(.3); assert len(mijoz(s)) == 1
         s.l.d["chatlar"][KALIT + "-" + L.sodda("Tarmoq-1 Ц1")]["aytilmagan"] = True
