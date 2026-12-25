@@ -2012,7 +2012,9 @@ class Lichka(Yordamchi, Hisobot, Qolda):
             return "Здравствуйте! Как ваши дела?\n\n" + matn
         if re.search("[а-я]", matn, re.I) and len(re.findall("[а-яўқғҳ]", matn, re.I)) > len(re.findall("[a-z]", matn, re.I)):
             return ("Ва алайкум ассалом! Яхшимисиз?" if berdi else "Ассалому алайкум! Яхшимисиз?") + "\n\n" + matn
-        return ("Va alaykum assalom! Yaxshimisiz?" if berdi else "Assalomu alaykum! Yaxshimisiz?") + "\n\n" + matn
+        ism, _, qolgani = matn.partition(", ")
+        ism, matn = (f", {ism}", qolgani[:1].upper() + qolgani[1:]) if re.fullmatch(r"\w+ (aka|opa)", ism) else ("", matn)
+        return f"{'Va alaykum assalom' if berdi else 'Assalomu alaykum'}{ism}! Yaxshimisiz?\n\n{matn}"
 
     async def javob(self, ch, matn, bot, kuzatsin=True, ovoz="", ruxsatli=False, hamkorga=False, aynan=False):
         if (ch.get("karta") or {}).get("faqat_zakaz") and not hamkorga:

@@ -1699,5 +1699,6 @@ def test_kuniga_bitta_salom(s):
             x["vaqt"] = "2020" + x["vaqt"][4:]
         assert s.l.salomli(ch, "✅ Zakazingiz tasdiqlandi.").startswith("Assalomu alaykum! Yaxshimisiz?\n\n✅")
         assert s.l.salomli(ch, "Assalomu alaykum! Zakazingiz qabul qilindi ✅").count("alaykum") == 1 and s.l.salomli(ch, "Assalomu alaykum, Ali aka! Bor") == "Assalomu alaykum, Ali aka! Bor"
+        assert s.l.salomli(ch, "Ali aka, zakaz qabul qilindi") == "Assalomu alaykum, Ali aka! Yaxshimisiz?\n\nZakaz qabul qilindi"
         assert s.l.salomli(ch, "Ваш заказ принят").startswith("Здравствуйте!")
     yur(f)
