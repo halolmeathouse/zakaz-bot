@@ -547,7 +547,8 @@ def test_menejer_nusxasi_savol_va_tikla(s):
         await s.l.update(u(message=x), s.c)
         yangi = s.l.d["chatlar"][KALIT]["guruh_msg"]
         assert yangi != eski and str(eski) not in s.l.d["tasdiq"] and s.l.d["tasdiq"][str(yangi)]["menejer"]["ha"]
-        assert s.bot.edit_message_reply_markup.call_args.kwargs["reply_markup"] is None
+        a = s.bot.edit_message_text.call_args
+        assert a.kwargs["message_id"] == eski and "menejer tashladi" in a.args[0]  # guruhda bitta to'liq zakaz qoladi
         n = len(guruh(s)); await s.l.update(u(edited_message=x), s.c)
         assert len(guruh(s)) == n and s.l.d["guruh_matn"][-1]["tugma"] == yangi  # tahrirda tugma yo'qolmaydi
         s.bot.edit_message_reply_markup.side_effect = BadRequest("Message is not modified")
@@ -1123,4 +1124,46 @@ def test_pauzadagi_zakaz_keyin_ozgarsa(s):
         assert len(x) == 1 and "guruhdagisini tuzating" in x[0].args[1].replace("&#x27;", "'") and not guruh(s)
         await s.l.xabar(m("bekor"), s.c); await asyncio.sleep(.08)
         assert "❌ Bek zakazni bekor qildi" in guruh(s)[-1].args[1]
+    yur(f)
+
+
+def test_guruhda_dubl_zakaz_bolmaydi(s):
+    mid = iter(range(500, 600))
+    async def menejer(matn, javob=None, mavzu=9, tekshir=None):
+        i = next(mid)
+        x = N(text=matn, caption=None, message_id=i, from_user=N(is_bot=False), chat=N(id=GURUH, type="supergroup"), is_topic_message=True,
+              message_thread_id=mavzu, reply_to_message=javob)
+        if tekshir:
+            s.ai.navbat.insert(0, tekshir)
+        await s.l.update(N(business_connection=None, business_message=None, edited_business_message=None, message=x, my_chat_member=None,
+                           edited_message=None, deleted_business_messages=None), s.c)
+        return i
+
+    async def f():
+        s.l.mavzu_id, s.l.masul = 9, {"har_muammo": [["5", "Bunyod"]]}
+        s.l.d["chatlar"][KALIT] = dict(tarix=[], zakaz=None, karta={"nomi": "Bek"}, yangi_mijoz=False)
+        def tola(): return [a for a in guruh(s) if a.args[1].startswith("🤖")]
+        def belgi(): return [a.args[1] for a in guruh(s) if "id=5" in a.args[1]]
+        # Menejer oldin yozgan: bot tashlamaydi, miqdor farqini aytadi
+        i = await menejer("Bek 5 kg donar")
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z()), dict(raqam=1, aniq=True, farq="Mijoz 1 kg yozgan, menejer 5 kg yozgan")]
+        await s.l.xabar(m("1 kg"), s.c); await asyncio.sleep(.1)
+        assert not tola() and "5 kg yozgan" in belgi()[0] and guruh(s)[-1].kwargs["reply_to_message_id"] == i
+        # O'sha mijozning keyingi zakazi oldingisining nusxasi deb olinmaydi (AI dan so'ralmaydi ham)
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z())]
+        await s.l.xabar(m("yana 20 kg"), s.c); await asyncio.sleep(.1)
+        assert len(tola()) == 1
+        eski = s.l.d["chatlar"][KALIT]["guruh_msg"]
+        # Bot tashlaganidan keyin menejer ham yozdi: izoh va boshqa bo'lim tegmaydi, nusxada bot o'zinikini qisqartiradi
+        await menejer("bu 20 kg emas", javob=N(message_id=eski)); await menejer("Bek 20 kg", mavzu=10)
+        assert s.l.d["chatlar"][KALIT]["guruh_msg"] == eski
+        await menejer("Bek 20 kg donar", tekshir=dict(raqam=1, aniq=False, farq=""))
+        assert f"/{eski}" in belgi()[-1] and s.l.d["chatlar"][KALIT]["guruh_msg"] == eski
+        await menejer("Bek 20 kg donar", tekshir=dict(raqam=1, aniq=True, farq=""))
+        assert s.bot.edit_message_text.call_args.kwargs["message_id"] == eski and s.l.d["chatlar"][KALIT]["guruh_msg"] != eski
+        # Nomi boshqacha, faqat miqdori mos: zakaz yo'qolmaydi, lekin ogohlantiradi
+        await menejer("Kafe 555: 300 kg")
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z()), dict(raqam=1, aniq=False, farq="")]
+        await s.l.xabar(m("300 kg"), s.c); await asyncio.sleep(.1)
+        assert len(tola()) == 2 and "Ehtimol" in belgi()[-1]
     yur(f)
