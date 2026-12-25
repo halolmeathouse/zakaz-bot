@@ -1231,7 +1231,7 @@ def test_zakazlar_bolimida_faqat_zakaz(s):
         i = ch()["guruh_msg"]
         q = AsyncMock(); q.data = "lt:menejer:yoq"; q.message = N(chat=N(id=GURUH), message_id=i, message_thread_id=3, text="x"); q.from_user = N(id=5, first_name="Fatxulla")
         await s.l.tasdiq(N(callback_query=q), s.c)
-        assert "Fatxulla otkaz qildi" in ichkari()[-1] and ochgan() == [i] and not ch()["zakaz"] and len(guruh(s)) == 1
+        assert "Fatxulla zakazni otkaz qildi" in ichkari()[-1] and ochgan() == [i] and not ch()["zakaz"] and len(guruh(s)) == 1
         # Adashilgan bo'lsa 2+1 dagi tugma bilan qaytadi, faqat bir marta
         tugma = s.bot.send_message.call_args_list[-1].kwargs["reply_markup"].inline_keyboard[1][0].callback_data
         q = AsyncMock(); q.data, q.message = tugma, N(chat=N(id=-55), message_id=1, text="x")
@@ -1529,6 +1529,27 @@ def test_qolda_yozilgan_zakaz_bitta_xabarda(s, monkeypatch):
             await s.l.tahrir_sora(N(callback_query=q), s.c); savol = int(next(reversed(s.l.d["tahrir"])))
             s.ai.navbat = [javob]; w = ichki("7 kg", chat=N(id=GURUH), sender_chat=None, reply_to_message=N(message_id=savol)); await s.l.tahrirla(w, s.bot)
         assert s.bot.edit_message_text.call_args.args[0] == "Kafe1 7 kg" and i in ochgan()
+        # Bekor qilingani 2+1 dan qaytadi
+        tugma = s.bot.send_message.call_args.kwargs["reply_markup"].inline_keyboard[1][0].callback_data
+        q = AsyncMock(); q.data, q.message, q.from_user = tugma, N(chat=N(id=-55), message_id=1, text="x"), N(id=5, first_name="Bunyod")
+        await s.l.qaytar(N(callback_query=q), s.c)
+        assert guruh(s)[-1].args[1] == "Kafe1 7 kg" and "41.6" in str(guruh(s)[-1].kwargs["reply_markup"])
+        # Joyi noma'lum zakazdan keyin bazadagi mijoz va uning lokatsiyasi: birinchisiga yopishmaydi
+        s.bot.send_location.reset_mock(); s.l.d["tasdiq"] = {}
+        await yoz("Nomsiz2 4 kg"); await yoz("Dots\n6 kg"); g = await yoz(geo=(41.1001, 69.1001)); await asyncio.sleep(.1)
+        joy = {t["qolda"]: t["joy"] for t in s.l.d["tasdiq"].values()}
+        assert joy == {"Nomsiz2 4 kg": None, "Dots\n6 kg": {"nuqta": [41.1001, 69.1001]}} and s.l.d["kartalar"]["88"]["lokatsiya"] == [41.1, 69.1]
+        await yoz("Nomsiz3 4 kg"); await yoz("Dots\n7 kg"); g = await yoz(geo=(41.9, 69.9)); await asyncio.sleep(.3)
+        assert s.bot.send_location.called and g not in ochgan()
+        # Savol zakaz emas, davomi zakazga qo'shiladi
+        await yoz("10 kg qachon chiqadi?"); await yoz("Bek 11 kg"); await yoz("Ertaga ertalab, orqa eshik"); await asyncio.sleep(.1)
+        assert guruh(s)[-1].args[1] == "Bek 11 kg\nErtaga ertalab, orqa eshik"
+        # Mijoz o'zgartirsa, menejer yozgani ustidan yozilmaydi
+        i = int(next(reversed(s.l.d["tasdiq"]))); s.l.d["tasdiq"][str(i)]["kalit"] = KALIT
+        s.l.d["chatlar"][KALIT] = dict(tarix=[], zakaz=z(), zakaz_vaqt=L.hozir().isoformat(), guruh_msg=i, karta={"nomi": "Bek"}, chat_id=MIJOZ, conn="c", ism="Ali")
+        n = s.bot.edit_message_text.call_count
+        await s.l.guruhga(KALIT, s.l.d["chatlar"][KALIT], s.bot, ozgardi=True)
+        assert s.bot.edit_message_text.call_count == n and s.bot.send_message.call_args.args[0] == -55 and "orqa eshik" in s.l.d["tasdiq"][str(i)]["qolda"]
         # Xabar chiqmasa, menejer yozgani o'chmaydi
         s.bot.send_message.side_effect = L.TelegramError("x"); a = await yoz("Oxirgi 9 kg"); await asyncio.sleep(.1)
         assert a not in ochgan() and not s.l.kutayotgan

@@ -905,17 +905,20 @@ class Lichka(Yordamchi, Hisobot, Qolda):
             return False
         return bool(t.get("tahrir"))
 
-    async def otkaz(self, i, ch, kim, matn, bot):
+    async def otkaz(self, i, ch, kim, matn, bot, ish="otkaz qildi"):
         """Otkaz qilingan zakaz bo'limda turmaydi: sotuvchilar guruhiga ko'chadi, adashilgan bo'lsa bitta tugma bilan qaytadi."""
         t = self.d["tasdiq"][str(i)]
         joriy = bool(ch and ch.get("zakaz") and ch.get("guruh_msg") == i and t.get("tahrir"))
-        xabar = f"❌ {kim.first_name} otkaz qildi. Mijozga sababini yozing" + ("" if t.get("tahrir") else ", guruhda qo'lda yozilgan zakazni ham o'chiring")
-        await self.topshiriq_ber(bot, self.topshiriq_id, f"{xabar}\n\n{zakaz_matni(ch) if joriy else matn}",
-                                 tugma=InlineKeyboardButton("↩️ Guruhga qaytarish", callback_data=f"lqay:{i}") if joriy else None)
-        if joriy:
-            self.d["otkaz"][str(i)] = {"kalit": t["kalit"], **{k: ch.get(k) for k in ("zakaz", "zakaz_vaqt", "asl")}}
+        qolda = t.get("qolda") and not t.get("eskirgan")
+        xabar = f"❌ {kim.first_name} zakazni {ish}. Mijozga sababini yozing" + ("" if t.get("tahrir") else ", guruhda qo'lda yozilgan zakazni ham o'chiring")
+        await self.topshiriq_ber(bot, self.topshiriq_id, f"{xabar}\n\n{t['qolda'] if qolda else zakaz_matni(ch) if joriy else matn}",
+                                 tugma=InlineKeyboardButton("↩️ Guruhga qaytarish", callback_data=f"lqay:{i}") if joriy or qolda else None)
+        if joriy or qolda:
+            self.d["otkaz"][str(i)] = {"kalit": t["kalit"], **({k: ch.get(k) for k in ("zakaz", "zakaz_vaqt", "asl")} if joriy else {}),
+                                       **({"qolda": {k: v for k, v in t.items() if k not in ROLLAR}} if qolda else {})}
             for k in list(self.d["otkaz"])[:-100]:
                 del self.d["otkaz"][k]
+        if joriy:
             ch.update(oldingi=ch["zakaz"], zakaz=None)
         await self.zakazni_ochir(i, bot)
         self.saqla()
@@ -928,12 +931,20 @@ class Lichka(Yordamchi, Hisobot, Qolda):
         x = self.d["otkaz"].get(i)
         if not x:
             return await q.answer("Bu zakaz qaytarib bo'lingan")
-        async with self.qulf.setdefault(x["kalit"], asyncio.Lock()):
-            ch = self.d["chatlar"][x["kalit"]]
-            if ch.get("zakaz") or i not in self.d["otkaz"]:
+        async with self.qulf.setdefault(x["kalit"] or "qolda", asyncio.Lock()):
+            ch = self.d["chatlar"].get(x["kalit"])
+            if i not in self.d["otkaz"]:
+                return await q.answer("Bu zakaz qaytarib bo'lingan")
+            if ch and ch.get("zakaz"):
                 return await q.answer("Bu mijozning yangi zakazi bor", show_alert=True)
-            ch.update(zakaz=x["zakaz"], zakaz_vaqt=x["zakaz_vaqt"], asl=x["asl"], guruh_msg=None)
-            await self.guruhga(x["kalit"], ch, c.bot)
+            if x.get("zakaz"):
+                ch.update(zakaz=x["zakaz"], zakaz_vaqt=x["zakaz_vaqt"], asl=x["asl"], guruh_msg=None)
+            if x.get("qolda"):
+                y = await self.qolda_tashla(x["qolda"], c.bot)
+                if x.get("zakaz"):
+                    ch["guruh_msg"] = y.message_id
+            else:
+                await self.guruhga(x["kalit"], ch, c.bot)
             del self.d["otkaz"][i]
         t = self.d["topshiriqlar"].pop(f"{q.message.chat.id}:{q.message.message_id}", None)
         self.saqla()
@@ -1586,6 +1597,9 @@ class Lichka(Yordamchi, Hisobot, Qolda):
                 self.saqla()
                 return f"✅ {nom} zakazi bekor qilindi. Mijozga yozilmadi"
             yangi = x["tur"] == "zakaz_yangi"
+            if not yangi and self.d["tasdiq"].get(str(ch.get("guruh_msg")), {}).get("qolda"):
+                y = await self.qolda_tahrir({"msg": ch["guruh_msg"]}, matn, bot, m.from_user)
+                return y or f"✅ {nom}: guruhdagi zakazi o'zgartirildi"
             n = await self.sora(TAHRIR_QOIDA + ("\nBu safar joriy zakaz yo'q: menejer aytganidan yangi zakaz tuzing." if yangi else "") + "\n\nNarxlar:\n" + self.malumot,
                                 f"Hozir: {hozir():%Y-%m-%d %H:%M}\nKun aytilmasa: {odatiy_kun(hozir())}\nJoriy zakaz: "
                                 f"{'yoq' if yangi else json.dumps(ch['zakaz'], ensure_ascii=False)}\nMijoz kartasi: "
@@ -1989,6 +2003,9 @@ class Lichka(Yordamchi, Hisobot, Qolda):
 
     async def _guruhga(self, kalit, ch, bot, ozgardi):
         t = self.d["tasdiq"].get(str(ch.get("guruh_msg")), {})
+        if ozgardi and t.get("qolda") and not t.get("eskirgan"):
+            # Menejer yozganida bot bilmaydigan izohlar bor: ustidan yozilmaydi, o'zgarishni sotuvchi ✏️ orqali kiritadi.
+            return await self.sotuvga(bot, ch, self.murojaat("⚡ Zakazini o'zgartirdi, guruhdagisini ✏️ bilan tuzating", ch, {}) + "\n🔗 " + self.havola(ch["guruh_msg"]))
         if ozgardi and ch.get("guruh_msg") and not any(x in t for x in ROLLAR):
             t["joy"] = self.joy(ch)
             try:
@@ -2133,7 +2150,7 @@ class Lichka(Yordamchi, Hisobot, Qolda):
         if not x:
             return "Bu tahrir yopilgan, ✏️ tugmasini qayta bosing"
         if self.d["tasdiq"].get(str(x["msg"]), {}).get("qolda"):
-            return await self.qolda_tahrir(x, matn, bot)
+            return await self.qolda_tahrir(x, matn, bot, m.from_user)
         async with self.qulf.setdefault(x["kalit"], asyncio.Lock()):
             ch, t = self.d["chatlar"][x["kalit"]], self.d["tasdiq"].get(str(x["msg"]), {})
             if not ch.get("zakaz") or ch.get("guruh_msg") != x["msg"] or t.get("eskirgan"):
