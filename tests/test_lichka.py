@@ -1107,3 +1107,20 @@ def test_doimiy_mijozning_odatiy_kuni(s):
             await s.l.xabar(m("10 kg donar"), s.c); await asyncio.sleep(.08)
             assert ("Kun aytilmasa: " in str(s.ai.sorov[-1]["messages"][-1] if isinstance(s.ai.sorov[-1], dict) else s.ai.sorov[-1])) == bor
     yur(f)
+
+
+def test_pauzadagi_zakaz_keyin_ozgarsa(s):
+    async def f():
+        s.l.topshiriq_id, s.l.d["pauza"] = -55, True
+        s.l.d["chatlar"][KALIT] = dict(tarix=[], zakaz=None, karta={"nomi": "Bek"}, yangi_mijoz=False)
+        yangi = z(mahsulotlar=[{"nomi": "Donar", "miqdor": "30 kg"}])
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="Rahmat", zakaz=z()), dict(holat="zakaz_ozgardi", javob="Xo'p", zakaz=yangi),
+                       dict(holat="zakaz_bekor", javob="Xo'p", zakaz=yangi)]
+        await s.l.xabar(m("20 kg"), s.c); await asyncio.sleep(.08)
+        s.l.d["pauza"] = False
+        await s.l.xabar(m("30 kg qiling"), s.c); await asyncio.sleep(.08)
+        x = [a for a in s.bot.send_message.call_args_list if a.args[0] == -55]
+        assert len(x) == 1 and "guruhdagisini tuzating" in x[0].args[1].replace("&#x27;", "'") and not guruh(s)
+        await s.l.xabar(m("bekor"), s.c); await asyncio.sleep(.08)
+        assert "❌ Bek zakazni bekor qildi" in guruh(s)[-1].args[1]
+    yur(f)

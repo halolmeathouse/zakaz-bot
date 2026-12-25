@@ -1085,11 +1085,14 @@ class Lichka:
                 self.kechiktir(kalit, ch, bot, ozgardi=True)  # menejer tashlagan zakaz o'zgardi
             else:
                 await self.guruhga(kalit, ch, bot, ozgardi=True)
+                if self.topshiriq_id and not self.pauzada(ch) and ch.get("guruh_msg") and self.chati(ch["guruh_msg"]) == self.admin_id:
+                    # Pauza paytidagi zakazni guruhga menejer qo'lda ko'chirgan: bot uni tahrirlay olmaydi, odam tuzatadi.
+                    await self.sotuvga(bot, ch, self.murojaat("⚡ Zakazini o'zgartirdi, guruhdagisini tuzating", ch, {}))
         elif holat == "zakaz_bekor":
             tushgan = not ch.get("kechik") or ch["kechik"]["ozgardi"] or await self.tashlanganmi(ch)
             ch["kechik"] = None
             if tushgan:
-                await self.guruhga_yoz(bot, ch, f"❌ {ch['zakaz']['mijoz'] if ch.get('guruh') and ch['zakaz'] and ch['zakaz']['mijoz'] else ch['ism']} zakazni bekor qildi",
+                await self.guruhga_yoz(bot, ch, f"❌ {ch['zakaz']['mijoz'] if ch.get('guruh') and ch['zakaz'] and ch['zakaz']['mijoz'] else (ch.get('karta') or {}).get('nomi') or ch['ism']} zakazni bekor qildi",
                                        reply_to_message_id=ch.get("guruh_msg"), allow_sending_without_reply=True)
             ch["zakaz"] = None
             self.d["tasdiq"].get(str(ch.get("guruh_msg")), {})["eskirgan"] = True
