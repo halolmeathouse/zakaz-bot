@@ -841,11 +841,11 @@ def test_rekvizit_faqat_admin_yozgani(s):
 def test_topshiriq_sotuvchilar_guruhida(s):
     async def f():
         s.l.topshiriq_id, s.l.sotuvchilar = -8, {"5": "Bunyod"}
-        s.ai.navbat = [dict(topshiriqlar=[dict(kimga="5", ish="Dots <filialiga> qo'ng'iroq", muddat="25.12 10:00")])]
+        s.ai.navbat = [dict(amallar=[dict(tur="topshiriq", mijoz=0, kimga="5", matn="Dots <filialiga> qo'ng'iroq", muddat="25.12 10:00")])]
         x = dict(chat=N(id=-8), text="Bunyod ertaga 10 da Dotsga tel qil", voice=None, video_note=None, forward_origin=None)
-        await s.l.ichki_guruh(N(from_user=N(id=5), **x), s.c)  # sotuvchining gapi o'qilmaydi
+        await s.l.ichki_guruh(N(from_user=N(id=5, first_name="B"), **x), s.c)  # sotuvchining gapi o'qilmaydi
         assert not s.ai.sorov
-        await s.l.ichki_guruh(N(from_user=N(id=ADMIN), **x), s.c)
+        await s.l.ichki_guruh(N(from_user=N(id=ADMIN, first_name="L"), **x), s.c)
         a = s.bot.send_message.call_args
         assert a.args[0] == -8 and "tg://user?id=5" in a.args[1] and "&lt;filialiga&gt;" in a.args[1] and "⏰ 25.12 10:00" in a.args[1]
         (k, _), = s.l.d["topshiriqlar"].items()
@@ -1162,7 +1162,7 @@ def test_guruhda_dubl_zakaz_bolmaydi(s):
         k = s.bot.edit_message_text.call_count
         await menejer("Bek 20 kg donar", tekshir=dict(raqam=1, aniq=True, farq="", toliq=True))
         assert s.bot.edit_message_text.call_count == k and s.l.d["chatlar"][KALIT]["guruh_msg"] == eski  # shablonsiz: bot zakazi qoladi
-        await menejer("Yangi buyurtma\nMijoz: Bek\n20 kg donar", tekshir=dict(raqam=1, aniq=True, farq="", toliq=True))
+        await menejer("📄 BUYURTMA MA'LUMOTI\n👤 Mijoz nomi: Bek\n20 kg donar", tekshir=dict(raqam=1, aniq=True, farq="", toliq=True))
         assert s.bot.edit_message_text.call_args.kwargs["message_id"] == eski and s.l.d["chatlar"][KALIT]["guruh_msg"] != eski
         # Menejer bir qismini yozmagan: bot zakazi to'liq holida va tugmasi bilan qoladi
         s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z())]; s.l.d["guruh_matn"] = []
@@ -1175,4 +1175,47 @@ def test_guruhda_dubl_zakaz_bolmaydi(s):
         s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z()), dict(raqam=1, aniq=False, farq="", toliq=True)]
         await s.l.xabar(m("300 kg"), s.c); await asyncio.sleep(.1)
         assert len(tola()) == 3 and "Ehtimol" in belgi()[-1]
+    yur(f)
+
+
+def test_2_1_guruhida_botga_buyruq(s):
+    async def f():
+        s.l.topshiriq_id, s.l.sotuvchilar = -8, {"5": "Bunyod"}
+        s.l.d["chatlar"][KALIT] = dict(tarix=[], zakaz=z(), zakaz_vaqt=L.hozir().isoformat(), guruh_msg=None, karta={"nomi": "Bek kafe"}, ism="Ali", chat_id=MIJOZ, conn="c")
+        def a(tur, matn="", **k): return dict(amallar=[{**dict(tur=tur, mijoz=1, kimga="", matn=matn, muddat=""), **k}])
+        async def yoz(matn, javob, kim=5, **k):
+            s.ai.navbat = javob
+            x = AsyncMock(); x.chat, x.text, x.voice, x.video_note, x.forward_origin, x.message_id = N(id=-8), matn, None, None, None, 70
+            x.reply_to_message, x.from_user = k.get("reply"), N(id=kim, first_name="Bunyod")
+            await s.l.ichki_guruh(x, s.c)
+            return x.reply_text.call_args.args[0] if x.reply_text.call_args else None
+        # O'zaro gap va begona odam o'qilmaydi
+        assert await yoz("Bek kafega yozib qo'y", []) is None and await yoz("Donarbek zakazni o'chir", [], kim=77) is None and not s.ai.sorov
+        # Rahbarning botga aytilmagan gapidan faqat topshiriq chiqadi
+        assert await yoz("Bek kafe zakazini bekor qil", [a("zakaz_bekor")], kim=ADMIN) is None and s.l.d["chatlar"][KALIT]["zakaz"]
+        # Mijozga xabar faqat tugma bosilganda ketadi
+        await yoz("Donarbek, Bek kafega ertaga 11 da borishini yoz", [a("mijozga_yoz", "Ertaga 11:00 da boradi")])
+        assert "[1] Bek kafe" in str(s.ai.sorov[-1]) and not mijoz(s)
+        (mid, _), = s.l.d["xatlar"].items()
+        q = AsyncMock(); q.message, q.data = N(chat=N(id=-8), message_id=int(mid)), "lxat:ha"
+        q.from_user = N(id=77, first_name="Begona"); await s.l.xat(N(callback_query=q), s.c); assert not mijoz(s)
+        q.from_user = N(id=5, first_name="Bunyod"); await s.l.xat(N(callback_query=q), s.c); await s.l.xat(N(callback_query=q), s.c)
+        assert len(mijoz(s)) == 1 and "11:00" in mijoz(s)[0].args[1] and "yuborildi" in q.edit_message_text.call_args.args[0]
+        # Zakaz: tahrir, yangi, bekor
+        t = dict(tushunarli=True, narxlar=[], zakaz=z(mahsulotlar=[{"nomi": "Donar", "miqdor": "30 kg", "narx": 0, "soni": 30}], jami=0))
+        assert "o'zgartirildi. Donar 30 kg" in await yoz("Donarbek Bek kafe 30 kg bo'lsin", [a("zakaz_tahrir", "30 kg"), t])
+        n = len(guruh(s)); assert "tashlandi" in await yoz("bot, Bek kafega 30 kg zakaz tashla", [a("zakaz_yangi", "30 kg"), t]) and len(guruh(s)) == n + 1
+        assert "bekor" in await yoz("Donarbek bekor qil", [a("zakaz_bekor")], reply=N(message_id=1, text="Bek kafe", caption=None, from_user=N(id=1)))
+        assert "topilmadi" in await yoz("Donarbek Bek kafe bekor", [a("zakaz_bekor")])
+        assert "Qaysi mijoz" in await yoz("Donarbek unga yoz", [a("mijozga_yoz", "x", mijoz=9)])
+        # Doimiy qoidani faqat rahbar beradi
+        assert "Lochin aka" in await yoz("Donarbek doim shunday qil", [a("qoida", "Q")]) and not s.l.d["saboqlar"]
+        await yoz("Donarbek doim shunday qil", [a("qoida", "Q")], kim=ADMIN); assert s.l.d["saboqlar"]
+        # Eslatma
+        assert "Qachon" in await yoz("Donarbek eslat", [a("eslatma", "tel", muddat="")])
+        v = L.hozir() + L.timedelta(days=1)
+        assert "eslataman" in await yoz("Donarbek eslat", [a("eslatma", "tel", muddat=v.strftime("%d.%m %H:%M"))]) and len(s.l.d["eslatmalar"]) == 1
+        s.l.d["eslatmalar"][0]["vaqt"] = L.hozir().isoformat(); s.l.eslatmani_kut(s.l.d["eslatmalar"][0], s.bot); await asyncio.sleep(.05)
+        assert not s.l.d["eslatmalar"] and "Eslatma: tel" in s.bot.send_message.call_args.args[1]
+        assert "⚠️" in await yoz("Donarbek salom", [RuntimeError("x")])
     yur(f)
