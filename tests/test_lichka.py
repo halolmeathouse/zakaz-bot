@@ -804,7 +804,7 @@ def test_chek_xarajat_guruhiga_tushadi(s):
         def rasm(uid):
             p = AsyncMock(); p.file_size, p.mime_type, p.file_id, p.file_unique_id = 10, None, "F" + uid, uid
             p.get_file.return_value.download_as_bytearray.return_value = bytearray(b"r"); return p
-        chek = dict(raqam=1, summa=2500000, sana="24.12 14:30", izoh="", aniq=True, farq="", toliq=True)
+        chek = dict(raqam=1, summa=2500000, sana="24.12 14:30", izoh="")
         for uid in ("a", "a"):  # bitta chek ikki marta kelsa ham bir marta tushadi
             s.ai.navbat = [dict(holat="zakaz_emas", javob="Rahmat, chek buxgalteriyaga yuborildi", cheklar=[chek, dict(chek, raqam=5)], zakaz=z(mahsulotlar=[]))]
             await s.l.xabar(m(None, photo=[rasm(uid)]), s.c); await asyncio.sleep(.1)
