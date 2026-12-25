@@ -1473,3 +1473,63 @@ def test_2_1_guruhida_ovoz_va_rasm(s):
         await s.l.ichki_guruh(ichki(None, caption="Donarbek bu nima", photo=rasm(b"x"), reply_to_message=ichki(None, photo=rasm(b"y"))), s.c)
         assert [b["type"] for b in sorov[0]["messages"][0]["content"]] == ["image", "image", "text"] and not s.l.rasm
     yur(f)
+
+
+def test_qolda_yozilgan_zakaz_bitta_xabarda(s, monkeypatch):
+    import qolda as Q
+    monkeypatch.setattr(Q, "QOLDA_KUTISH", .06); monkeypatch.setattr(Q, "QOLDA_TEZ", .02)
+    s.l.topshiriq_id, s.l.sotuvchilar, s.l.mavzu_id = -55, {"5": "Bunyod"}, 9
+    s.l.d["kartalar"] = {"77": {"nomi": "Moskva shaurma"}, "88": {"nomi": "Dots", "lokatsiya": [41.1, 69.1]}}
+    mid = iter(range(700, 800))
+    async def yoz(matn=None, geo=None, javob=None, mavzu=9, tahrir=None, kim=EGA):
+        i = tahrir or next(mid)
+        x = N(text=matn, caption=None, message_id=i, from_user=N(id=kim, is_bot=False, first_name="Bunyod"), chat=N(id=GURUH, type="supergroup"), is_topic_message=True,
+              message_thread_id=mavzu, reply_to_message=javob and N(message_id=javob), location=geo and N(latitude=geo[0], longitude=geo[1]))
+        await s.l.update(N(business_connection=None, business_message=None, edited_business_message=None, message=None if tahrir else x, my_chat_member=None,
+                           edited_message=x if tahrir else None, deleted_business_messages=None), s.c)
+        return i
+    def ochgan(): return [a.args[1] for a in s.bot.delete_message.call_args_list]
+    def yol(a): return "Navigator" in str(a.kwargs["reply_markup"])
+
+    async def f():
+        # Ketma-ket: zakaz, lokatsiya, zakaz, lokatsiya. Har biri o'z tugmasi bilan, izoh va tuzatish ham ichida
+        a = await yoz("Moskva shaurma\nTovuq donar 1 ta 5 kg"); g1 = await yoz(geo=(41.31, 69.21))
+        b = await yoz("Yangi kafe\n10 kg donr"); await yoz("Yangi kafe\n10 kg donar", tahrir=b); r = await yoz("Sergeli", javob=b); g2 = await yoz(geo=(41.42, 69.42))
+        await asyncio.sleep(.1)
+        x = guruh(s)
+        assert [q.args[1] for q in x] == ["Moskva shaurma\nTovuq donar 1 ta 5 kg", "Yangi kafe\n10 kg donar\nSergeli"] and all(q.kwargs["message_thread_id"] == 9 for q in x)
+        assert "41.31" in str(x[0].kwargs["reply_markup"]) and "41.42" in str(x[1].kwargs["reply_markup"]) and "asdiq" not in str(x[0].kwargs["reply_markup"])
+        assert sorted(ochgan()) == [a, g1, b, r, g2] and s.l.d["kartalar"]["77"]["lokatsiya"] == [41.31, 69.21]
+        # Gap, sana va boshqa bo'limga tegilmaydi
+        for gap, mavzu in (("Ok", 9), ("26.12.2026", 9), ("Dodo 20 kg", 10)):
+            await yoz(gap, mavzu=mavzu)
+        await yoz(geo=(1, 1), kim=66); await asyncio.sleep(.1)
+        assert len(guruh(s)) == 2 and len(ochgan()) == 5
+        # Bazadagi joy, keyin kelgan lokatsiya va kim yozgani
+        await yoz("Dots\n5 kg", kim=5); await yoz("Nomsiz 3 kg", kim=5); await asyncio.sleep(.1)
+        x = guruh(s)[2:]
+        assert yol(x[0]) and not yol(x[1]) and x[1].args[1] == "Nomsiz 3 kg\n✍️ Bunyod"
+        g = await yoz(geo=(41.5, 69.5), kim=5)  # joyi noma'lum yagona zakazga
+        assert "41.5" in str(s.bot.edit_message_reply_markup.call_args) and ochgan()[-1] == g and not s.bot.send_location.called
+        # Uchta zakaz, keyin lokatsiya: taxmin qilinmaydi, 2+1 da so'raladi
+        for i in range(3):
+            await yoz(f"Kafe{i} {i + 2} kg")
+        n = len(ochgan()); g = await yoz(geo=(41.6, 69.6)); await asyncio.sleep(.8)
+        t = s.bot.send_location.call_args.kwargs["reply_markup"].inline_keyboard
+        assert s.bot.send_location.call_args.args == (-55, 41.6, 69.6) and [q[0].text for q in t] == ["📍 Kafe0 2 kg", "📍 Kafe1 3 kg", "📍 Kafe2 4 kg", "Hech biriniki emas"] and g not in ochgan()
+        q = AsyncMock(); q.data, q.message = t[1][0].callback_data, N(chat=N(id=-55), message_id=1)
+        q.from_user = N(id=99); await s.l.qolda_geo_tanla(N(callback_query=q), s.c); assert g not in ochgan()
+        q.from_user = N(id=5); await s.l.qolda_geo_tanla(N(callback_query=q), s.c)
+        i = int(t[1][0].callback_data.split(":")[2])
+        assert ochgan()[-1] == g and s.l.d["tasdiq"][str(i)]["joy"] == {"nuqta": [41.6, 69.6]} and len(ochgan()) == n + 4
+        # ✏️ faqat aytilgan joyni o'zgartiradi, bekor qilsa o'chadi
+        s.l.d["menejerlar"] = [5]
+        q = AsyncMock(); q.message, q.from_user = N(chat=N(id=GURUH), message_id=i, message_thread_id=9), N(id=5, first_name="Bunyod")
+        for javob in (dict(tushunarli=True, bekor=False, matn="Kafe1 7 kg"), dict(tushunarli=True, bekor=True, matn="")):
+            await s.l.tahrir_sora(N(callback_query=q), s.c); savol = int(next(reversed(s.l.d["tahrir"])))
+            s.ai.navbat = [javob]; w = ichki("7 kg", chat=N(id=GURUH), sender_chat=None, reply_to_message=N(message_id=savol)); await s.l.tahrirla(w, s.bot)
+        assert s.bot.edit_message_text.call_args.args[0] == "Kafe1 7 kg" and i in ochgan()
+        # Xabar chiqmasa, menejer yozgani o'chmaydi
+        s.bot.send_message.side_effect = L.TelegramError("x"); a = await yoz("Oxirgi 9 kg"); await asyncio.sleep(.1)
+        assert a not in ochgan() and not s.l.kutayotgan
+    yur(f)

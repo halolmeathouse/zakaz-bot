@@ -16,6 +16,7 @@ from telegram.error import BadRequest, TelegramError
 from telegram.ext import ApplicationHandlerStop, CallbackQueryHandler, CommandHandler, MessageHandler, TypeHandler, filters
 
 from hisobot import Hisobot
+from qolda import Qolda
 from yordamchi import Yordamchi
 
 log = logging.getLogger("lichka")
@@ -451,7 +452,7 @@ KAFE_EMAS = re.compile(r"(kim|qaysi|qayer|pul|tushdi|tushmadi|ok|xo'?p|ha|yo'?q|
 CHEK_TUGMA = InlineKeyboardMarkup([[InlineKeyboardButton("✅ Pul tushdi", callback_data="lchek")]])
 
 
-class Lichka(Yordamchi, Hisobot):
+class Lichka(Yordamchi, Hisobot, Qolda):
     def __init__(self, guruh_id, admin_id, malumot, model, openai_key, papka=".", ai=None, mavzu_id=None, claude=None):
         self.mavzu_id = mavzu_id
         self.guruh_id, self.admin_id, self.malumot, self.model = guruh_id, admin_id, malumot, model
@@ -497,7 +498,8 @@ class Lichka(Yordamchi, Hisobot):
         self.d.setdefault("ichki_tarix", [])
         self.d.setdefault("ortiqcha", {})
         self.d.setdefault("otkaz", {})
-        self.vaqtli = {}
+        self.d.setdefault("qolda_geo", {})
+        self.vaqtli, self.kutayotgan, self.geo_navbat, self.geo_vazifa = {}, [], {}, {}
         self.d.setdefault("buyruq_soni", {})
         self.d.setdefault("hisobot", {})
         self.buyruq_qulfi = asyncio.Lock()
@@ -578,6 +580,8 @@ class Lichka(Yordamchi, Hisobot):
                 return
             await self.guruh_xabari(m, c, bool(u.edited_message))
         elif m and m.chat.id == self.guruh_id:
+            if await self.qolda(m, c.bot, not u.message):
+                return
             if self.guruh_eslab(m) and u.message:
                 await self.menejer_zakazi(m, c.bot)
             return
@@ -1178,6 +1182,8 @@ class Lichka(Yordamchi, Hisobot):
             self.kechikkan[kalit] = asyncio.create_task(self._kechik(kalit, bot, 60, ch["kechik"]["boshi"]))
 
     async def kechikkanni_tashla(self, kalit, ch, bot):
+        while self.kutayotgan:  # menejer hozir qo'lda yozayotgan zakaz shu bo'lishi mumkin
+            await asyncio.sleep(1)
         x, aniq, farq = await self.tashlanganmi(ch) or (None, True, "")
         if ch["kechik"]["ozgardi"] and farq:
             x = None  # menejer yozganidan keyin o'zgargan: yangi holati tushishi kerak
@@ -1915,7 +1921,7 @@ class Lichka(Yordamchi, Hisobot):
             return InlineKeyboardMarkup([yol_tugmalari((joy or t["joy"])["nuqta"])[:1]])
         qator = xarita_tugmalari(joy or t.get("joy"))
         if t.get("yol"):
-            return InlineKeyboardMarkup(qator)
+            return InlineKeyboardMarkup(qator + ([[InlineKeyboardButton("✏️ Tahrirlash", callback_data="lq")]] if t.get("qolda") else []))
         yakka = rollari(t) == ["menejer"]
         for rol, nom in ((k, ROLLAR[k]) for k in rollari(t)):
             x = t.get(rol)
@@ -2083,10 +2089,10 @@ class Lichka(Yordamchi, Hisobot):
             return await q.answer("Bu zakazni tahrirlab bo'lmaydi", show_alert=True)
         if not self.menejermi(q.from_user.id):
             return await q.answer("Zakazni faqat menejerlar tahrirlaydi", show_alert=True)
-        if not ch or not ch.get("zakaz") or t.get("eskirgan") or ch.get("guruh_msg") != i:
+        if t.get("eskirgan") or not t.get("qolda") and (not ch or not ch.get("zakaz") or ch.get("guruh_msg") != i):
             return await q.answer("Bu zakaz eskirgan, pastdagi yangisini tahrirlang", show_alert=True)
         await q.answer()
-        nom = ch["zakaz"]["mijoz"] or (ch.get("karta") or {}).get("nomi") or ch["ism"]
+        nom = self.qolda_nomi(t["qolda"]) if t.get("qolda") else ch["zakaz"]["mijoz"] or (ch.get("karta") or {}).get("nomi") or ch["ism"]
         x = await c.bot.send_message(
             q.message.chat.id, f'✏️ <a href="tg://user?id={q.from_user.id}">{html.escape(q.from_user.first_name)}</a>, '
             f"{html.escape(nom)} zakazida nima o'zgarsin? Shu xabarga javob qilib yozing.\nMasalan: donar 30 kg, narxi 98 ming, ertaga 10:00",
@@ -2126,6 +2132,8 @@ class Lichka(Yordamchi, Hisobot):
             return "O'zgarishni matn bilan yozing"
         if not x:
             return "Bu tahrir yopilgan, ✏️ tugmasini qayta bosing"
+        if self.d["tasdiq"].get(str(x["msg"]), {}).get("qolda"):
+            return await self.qolda_tahrir(x, matn, bot)
         async with self.qulf.setdefault(x["kalit"], asyncio.Lock()):
             ch, t = self.d["chatlar"][x["kalit"]], self.d["tasdiq"].get(str(x["msg"]), {})
             if not ch.get("zakaz") or ch.get("guruh_msg") != x["msg"] or t.get("eskirgan"):
@@ -2448,6 +2456,7 @@ class Lichka(Yordamchi, Hisobot):
         app.add_handler(CallbackQueryHandler(self.ruxsat, pattern="^lega:"))
         app.add_handler(CallbackQueryHandler(self.chek_tushdi, pattern="^lchek$"))
         app.add_handler(CallbackQueryHandler(self.topshiriq_bajarildi, pattern="^ltop$"))
+        app.add_handler(CallbackQueryHandler(self.qolda_geo_tanla, pattern="^lgeo:"))
         app.add_handler(CallbackQueryHandler(self.qaytar, pattern="^lqay:"))
         app.add_handler(CallbackQueryHandler(self.xat, pattern="^lxat:"))
         app.add_handler(CallbackQueryHandler(self.hisobot_toliq, pattern="^lhis:"))
