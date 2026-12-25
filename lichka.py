@@ -3,7 +3,7 @@
 Bot Telegram akkauntga "chatbot" (Secretary Mode) sifatida ulanadi. Shundan keyin
 mijozlarning lichkaga yozganlari botga business_message bo'lib keladi.
 """
-import asyncio, base64, html, io, json, logging, os, re
+import difflib, asyncio, base64, html, io, json, logging, os, re
 from datetime import datetime, timedelta
 from urllib.parse import quote, unquote
 from zoneinfo import ZoneInfo
@@ -361,6 +361,11 @@ FAQAT_ZAKAZ = """
 DIQQAT: bu odam hamkor nomidan zakaz beradi, lekin shu yerda ichki ishlar haqida ham yozadi. Faqat mahsulot va miqdor aytilgan ro'yxat yoki joriy zakazga aniq tuzatish zakaz.
 Shartnoma, narx, boshqa mijozlar, tarmoqlar, hisob-kitob, uskuna, savol va gap-so'z: zakaz_emas. Boshqa mijoz nomiga yozilgan mahsulotlar ham zakaz_emas. "kf", "kh" = kg."""
 
+TARMOQ = """
+Bu tarmoqning bitta filiali: "karta"dagi nom. Rasm yoki matn shu filialning to'liq zakazi. Rasmda jadval: mahsulot, o'lchov, miqdor. Miqdor oxirgi ustunda, "1кор - 4 упак, 1упак - 0,5кг" qadoq izohi, miqdor emas.
+Rangli yozilgan son ham oddiy miqdor. Bir qatorda bir nechta son bo'lsa yoki son o'qilmasa: shubha true, izohda qisqa ayting. Miqdorlarni aynan ko'chiring.
+Joriy zakaz bo'lsa va yangi ro'yxat kelsa: zakaz_ozgardi, yangi ro'yxat eskisining o'rniga to'liq yoziladi. mijoz, manzil, telefon bo'sh qoladi."""
+
 
 def ruschami(matn):
     return len(re.findall("[а-яё]", matn.lower())) > len(re.findall("[a-z]", matn.lower())) and not re.search("[ўқғҳ]", matn.lower())
@@ -669,10 +674,65 @@ class Lichka(Yordamchi, Hisobot, Qolda):
         egadan = m.from_user.id == conn.user.id
         if m.from_user.is_bot and not egadan:
             return
+        tarmoq = not egadan and self.d.get("kartalar", {}).get(str(m.chat.id), {}).get("tarmoq")
+        if tarmoq and await self.tarmoq_zakazi(tarmoq, m, c, tahrir, conn, cid):
+            return
         await self.yoz(f"{conn.user.id}:{m.chat.id}", m, c, tahrir, egadan,
                        conn=cid, ism=m.chat.full_name or "Mijoz", username=m.chat.username)
 
-    async def yoz(self, kalit, m, c, tahrir, egadan, **malumot):
+    @staticmethod
+    def filiali(tarmoq, soz):
+        """Filial nomi turlicha yoziladi: Юнусобод, Юнусабад. Qisqa nomlar (ц1, ц6) faqat aynan mos kelsa olinadi."""
+        soz, topildi = sodda(soz), []
+        for f in tarmoq["filiallar"]:
+            nomlar = [sodda(x) for x in f["sozlar"]]
+            if soz in nomlar:
+                return f
+            # "Юнусобод 2" boshqa filial: raqamli nomda taxmin qilinmaydi
+            if len(soz) > 4 and not re.search(r"\d", soz) and difflib.get_close_matches(soz, [x for x in nomlar if len(x) > 4], 1, .74):
+                topildi.append(f)
+        return topildi[0] if len(topildi) == 1 else None
+
+    def tarmoq_matni(self, tarmoq, matn):
+        """Matnli zakaz: "Чимган - 50кг" qatorlari yoki birinchi qatorda filial, keyin mahsulotlar. [(filial, matn)]"""
+        qatorlar = [q.strip() for q in matn.splitlines() if q.strip()]
+        if len(qatorlar) > 1 and (f := self.filiali(tarmoq, qatorlar[0])):
+            return [(f, "\n".join(qatorlar[1:]))]
+        q, bosh = [], ""
+        for x in qatorlar:
+            nom, _, son = x.partition("-")
+            f = self.filiali(tarmoq, nom) if re.search(r"\d", son) else None
+            if f:
+                q.append((f, f"{bosh or tarmoq['mahsulot']} - {son.strip()}"))
+            elif not q and not re.search(r"\d", x) and len(x) < 30:
+                bosh = x.strip(" :")
+        return q
+
+    async def tarmoq_zakazi(self, tarmoq, m, c, tahrir, conn, cid):
+        """Hamkor tarmoq filiallarining zakazini forward qiladi: har filialga bitta rasm, izohida filial nomi. Har filial alohida mijozdek yuritiladi.
+        True: xabar shu yerda tugadi, hamkorning o'z zakaziga qo'shilmaydi."""
+        matn = (m.text or m.caption or "").strip()
+        kim = getattr(getattr(m, "forward_origin", None), "sender_user", None)
+        undan = bool(kim and kim.id in tarmoq["kimdan"])
+        hujjat = getattr(m, "document", None)
+        rasmli = bool(getattr(m, "photo", None) or hujjat and (hujjat.mime_type or "").startswith("image/"))
+        if not rasmli and not undan:
+            return False
+        f = self.filiali(tarmoq, matn) if rasmli and matn else None
+        zakazlar = [(f, matn)] if f else self.tarmoq_matni(tarmoq, matn) if undan and not rasmli else []
+        for f, x in zakazlar:
+            kalit = f"{conn.user.id}:{m.chat.id}-{sodda(f['nomi'])}"
+            karta = {"nomi": f["nomi"], "faqat_zakaz": True, "tarmoq_filiali": True, "narxsiz": True, "izoh": tarmoq.get("izoh", ""), "sinov": bool(tarmoq.get("sinov")),
+                     **{k: f[k] for k in ("telefon", "lokatsiya") if f.get(k)}}
+            self.d["chatlar"].setdefault(kalit, {"tarix": [], "zakaz": None, "yangi_mijoz": False})["karta"] = karta
+            await self.yoz(kalit, m, c, tahrir, False, matni=x, conn=cid, ism=f["nomi"], username=None)
+        if not zakazlar and undan and (rasmli or re.search(r"\d+\s*(кг|kg|шт|sht)", matn, re.I)):
+            # Zakaz yo'qolmasin: filiali tanilmadi, odam ko'radi.
+            await self.sotuvga(c.bot, self.d["chatlar"].setdefault(f"{conn.user.id}:{m.chat.id}", {"tarix": [], "zakaz": None, "chat_id": m.chat.id, "conn": cid, "ism": m.chat.full_name}),
+                               f"⚡ {tarmoq['nomi']} zakazi keldi, filiali noma'lum: {matn[:200] or 'rasmda yozilmagan'}. Qo'lda tashlang")
+        return True
+
+    async def yoz(self, kalit, m, c, tahrir, egadan, matni=None, **malumot):
         ch = self.d["chatlar"].setdefault(kalit, {"tarix": [], "zakaz": None})
         ch.update(chat_id=m.chat.id, **malumot)
         if "karta" not in ch:
@@ -684,7 +744,7 @@ class Lichka(Yordamchi, Hisobot, Qolda):
             # Tarmoq xodimi lichkada ham yozdi: u yangi mijoz emas, undan telefon yoki lokatsiya so'ralmaydi.
             ch["yangi_mijoz"], ch["karta"]["nomi"] = False, g["karta"]["nomi"]
             ch["karta"].setdefault("izoh", "Tarmoq xodimi, zakazni o'z guruhida beradi. Undan hech narsa so'ralmaydi.")
-        matn = m.text or m.caption or ""
+        matn = matni or m.text or m.caption or ""
         nuqta = None if egadan else linkdagi_nuqta(matn)
         if m.voice or m.audio or m.video_note or m.video:
             matn = (matn + " " + await self.ovoz(m, c)).strip()
@@ -817,7 +877,7 @@ class Lichka(Yordamchi, Hisobot, Qolda):
 
     def pauzada(self, ch):
         """Kartasida "guruhga" belgisi bor mijozning zakazi pauzada ham sotuv guruhiga tushadi. Sinov mijoziniki hech qachon tushmaydi."""
-        return ch.get("chat_id") in self.d["sinov_mijoz"] or bool(self.d.get("pauza")) and not (ch.get("karta") or {}).get("guruhga")
+        return ch.get("chat_id") in self.d["sinov_mijoz"] or bool((ch.get("karta") or {}).get("sinov")) or bool(self.d.get("pauza")) and not (ch.get("karta") or {}).get("guruhga")
 
     def chiqish(self, ch):
         return self.admin_id if self.pauzada(ch) else self.guruh_id
@@ -1008,12 +1068,14 @@ class Lichka(Yordamchi, Hisobot, Qolda):
                  f"{json.dumps(oldingi['mahsulotlar'], ensure_ascii=False) if oldingi else 'yoq'}\nMijoz kartasi: "
                  f"{json.dumps(ch.get('karta') or {}, ensure_ascii=False)}"
                  + (f"\nMenejer tuzatishlari: {'; '.join(x['matn'] for x in ch['tahrirlar'])}" if joriy and ch.get("tahrirlar") else "") +
-                 (FAQAT_ZAKAZ if hamkor else "") + f"\n\nSuhbat:\n{suhbat}")
+                 (TARMOQ if (ch.get("karta") or {}).get("tarmoq_filiali") else FAQAT_ZAKAZ if hamkor else "") + f"\n\nSuhbat:\n{suhbat}")
         n = await self.sora(qoida, savol, ZAKAZ_SXEMA, rasmlar)
         if hamkor:  # ichki yozishmadan guruhga zakazdan boshqa hech narsa chiqmaydi
             n.update(cheklar=[], filiallar=[], muammo_turi=[], mazmun="", mijoz_gapi="", javob="", ovozli_javob="")
             if n["holat"] in ("shikoyat", "savol"):
                 n["holat"] = "zakaz_emas"
+            if ch["karta"].get("tarmoq_filiali"):
+                n["zakaz"].update(mijoz="", manzil="", telefon="")  # hamkorning ismi filial nomi o'rniga tushmasin
         return n, joriy
 
     @staticmethod

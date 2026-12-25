@@ -1615,3 +1615,50 @@ def test_lokatsiya_2_1_dan_bazaga(s, monkeypatch):
         await s.l.ichki_guruh(pin(41.1, 69.2, reply_to_message=N(message_id=i, from_user=N(id=1), text="x", caption=None)), s.c)
         assert len(ga(-77)) == 2 and len(s.l.d["nomli"]) == 2 and "41.1" in str(s.bot.edit_message_reply_markup.call_args)
     yur(f)
+
+
+def test_tarmoq_filiallari_hamkor_forwardidan(s, monkeypatch):
+    monkeypatch.setattr(L, "KECHIK_SOAT", (0, 0))
+    def fw(kim=77, **k):
+        return m(k.pop("matn", None), forward_origin=N(sender_user=N(id=kim)), **k)
+    def rasm(izoh):
+        fayl = N(file_id="x", file_unique_id="x", file_size=10, get_file=AsyncMock(return_value=N(download_as_bytearray=AsyncMock(return_value=b"1"))))
+        return dict(caption=izoh, photo=[fayl])
+    async def f():
+        s.l.topshiriq_id, s.l.sotuvchilar = -55, {"5": "Bunyod"}
+        s.bot.get_chat_member.return_value = N(status="member")
+        s.l.d["mavzular"] = {"tarmoq": 8122}
+        fil = lambda n, soz, x: {"nomi": f"Tarmoq-{n}", "sozlar": soz, "telefon": f"+99890000000{n}", "lokatsiya": [41.3, 69 + x]}
+        s.l.d["kartalar"] = {str(MIJOZ): {"nomi": "Hamkor", "faqat_zakaz": True, "qabul_javobi": "Qabul", "tarmoq": {
+            "nomi": "Tarmoq", "kimdan": [77], "mahsulot": "Donar", "filiallar": [fil(1, ["ц1"], .1), fil(2, ["ц6", "ц5"], .2), fil(3, ["Юнусобод"], .3)]}}}
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="Xo'p", zakaz=z(mijoz="Hamkor")) for _ in range(2)]
+        await s.l.xabar(fw(**rasm("ц1")), s.c); await s.l.xabar(fw(**rasm("Юнусабад")), s.c); await asyncio.sleep(.2)
+        g = guruh(s)
+        assert len(g) == 2 and {x.args[1].split("\n")[0] for x in g} == {"🤖 Tarmoq-1", "🤖 Tarmoq-3"} and all(x.kwargs["message_thread_id"] == 8122 for x in g)
+        assert "69.1" in str([x for x in g if "Tarmoq-1" in x.args[1]][0].kwargs["reply_markup"]) and not mijoz(s) and KALIT not in s.l.d["chatlar"]
+        assert "bitta filiali" in str(s.ai.sorov[0]) and "DIQQAT: bu odam hamkor" not in str(s.ai.sorov[0])
+        # Shu filialning ikkinchi jadvali eskisini almashtiradi
+        s.ai.navbat = [dict(holat="zakaz_ozgardi", javob="", zakaz=z(yetkazish="02.01"))]
+        await s.l.xabar(fw(**rasm("ц1")), s.c); await asyncio.sleep(.1)
+        assert len([k for k in s.l.d["chatlar"] if "tarmoq1" in k]) == 1
+        # Rahbar tasdiqlaguncha faqat uning o'ziga tushadi
+        s.l.d["kartalar"][str(MIJOZ)]["tarmoq"]["sinov"] = True
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z())]; n = len(guruh(s))
+        await s.l.xabar(fw(**rasm("ц6")), s.c); await asyncio.sleep(.1)
+        assert len(guruh(s)) == n and any("Tarmoq-2" in a.args[1] for a in s.bot.send_message.call_args_list if a.args[0] == ADMIN)
+        s.l.d["kartalar"][str(MIJOZ)]["tarmoq"]["sinov"] = False
+        # Notanish filial 2+1 ga, oddiy gap va egasiz rasm hech qayerga
+        n = len(guruh(s))
+        await s.l.xabar(fw(**rasm("Янги филиал")), s.c); await s.l.xabar(fw(matn="Ассалому алайкум"), s.c)
+        await s.l.xabar(fw(kim=9, **rasm(None)), s.c); await asyncio.sleep(.1)
+        savol = [a.args[1] for a in s.bot.send_message.call_args_list if a.args[0] == -55]
+        assert len(savol) == 1 and "Янги филиал" in savol[0] and len(guruh(s)) == n
+        # Matnli ro'yxat filiallarga bo'linadi, hamkorning o'z zakazi avvalgidek
+        t = s.l.d["kartalar"][str(MIJOZ)]["tarmoq"]
+        assert [(a["nomi"], b) for a, b in s.l.tarmoq_matni(t, "Донар мясо\n\nЦ6 - 50кг\nЮнусобод - 40кг")] == [("Tarmoq-2", "Донар мясо - 50кг"), ("Tarmoq-3", "Донар мясо - 40кг")]
+        assert s.l.tarmoq_matni(t, "ц5\nДонар гушт - 50кг")[0][1] == "Донар гушт - 50кг" and s.l.tarmoq_matni(t, "ц1 - 5кг")[0][1] == "Donar - 5кг"
+        assert s.l.filiali(t, "Юнусобод 2") is None and s.l.filiali(t, "ц2") is None and s.l.filiali(t, "Чимган") is None
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z())]
+        await s.l.xabar(fw(kim=9, matn="Tovuq 200 kg"), s.c); await asyncio.sleep(.1)
+        assert "Hamkor" in guruh(s)[-1].args[1] and len(mijoz(s)) == 1
+    yur(f)
