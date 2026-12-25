@@ -1204,6 +1204,10 @@ def test_2_1_guruhida_botga_buyruq(s):
         # Zakaz: tahrir, yangi, bekor
         t = dict(tushunarli=True, narxlar=[], zakaz=z(mahsulotlar=[{"nomi": "Donar", "miqdor": "30 kg", "narx": 0, "soni": 30}], jami=0))
         assert "o'zgartirildi. Donar 30 kg" in await yoz("Donarbek Bek kafe 30 kg bo'lsin", [a("zakaz_tahrir", "30 kg"), t])
+        # Pauza paytidagi zakaz guruhda menejerniki: bot "bajardim" demaydi
+        i = str(s.l.d["chatlar"][KALIT]["guruh_msg"]); s.l.d["tasdiq"][i]["chat"] = ADMIN
+        assert "o'zingiz tuzating" in await yoz("Donarbek Bek kafe 30 kg bo'lsin", [a("zakaz_tahrir", "30 kg"), t])
+        s.l.d["tasdiq"][i]["chat"] = GURUH
         n = len(guruh(s)); assert "tashlandi" in await yoz("bot, Bek kafega 30 kg zakaz tashla", [a("zakaz_yangi", "30 kg"), t]) and len(guruh(s)) == n + 1
         assert "bekor" in await yoz("Donarbek bekor qil", [a("zakaz_bekor")], reply=N(message_id=1, text="Bek kafe", caption=None, from_user=N(id=1)))
         assert "topilmadi" in await yoz("Donarbek Bek kafe bekor", [a("zakaz_bekor")])

@@ -113,7 +113,7 @@ tur:
 - zakaz_yangi: mijoz uchun yangi zakazni guruhga tashlash. matn: zakazning o'zi, aytilganidek.
 - eslatma: belgilangan vaqtda shu guruhda eslatish. matn: nimani, muddat: "25.12 15:00".
 - qoida: bot bundan keyin doim amal qiladigan qoida. matn: qoidaning o'zi.
-- javob: savolga javob (zakazlar, mijozlar, ochiq topshiriqlar haqida) yoki aniqlashtiruvchi savol. matn: qisqa javob, faqat berilgan ma'lumotdan. Ma'lumotda yo'q bo'lsa, shuni ayting.
+- javob: savolga javob (zakazlar, mijozlar, ochiq topshiriqlar haqida) yoki aniqlashtiruvchi savol. matn: qisqa javob, faqat berilgan ma'lumotdan. Zakazlar soni so'ralsa, bu faqat bot bilgan zakazlar ekanini ayting. Ma'lumotda yo'q bo'lsa, shuni ayting.
 mijoz: MIJOZLAR ro'yxatidagi raqam, kerak bo'lmasa 0. Mijoz ro'yxatda yo'q, bir nechtasi mos yoki nima yozish noaniq bo'lsa, taxmin qilmang: "javob" bilan bitta aniq savol bering.
 muddat: "25.12 10:00" ko'rinishida, aytilmagan bo'lsa bo'sh.
 Qo'lingizdan kelmaydigan ish (pul o'tkazish, taksi chaqirish, narxlar ro'yxatini o'zgartirish, xabar o'chirish) so'ralsa: "javob" bilan bu qo'lingizdan kelmasligini ayting. Hech qachon bajarmagan ishni bajardim demang.
@@ -1404,6 +1404,9 @@ class Lichka:
             if not ch.get("kechik"):
                 await self.guruhga(kalit, ch, bot, ozgardi=not yangi)
             self.saqla()
+            if not yangi and ch.get("guruh_msg") and not self.pauzada(ch) and self.chati(ch["guruh_msg"]) != self.guruh_id:
+                return f"⚠️ {nom}: botdagi zakaz o'zgardi, lekin guruhdagisini menejer yozgan, uni o'zingiz tuzating: " + ", ".join(
+                    f"{y['nomi']} {y['miqdor']}" for y in n["zakaz"]["mahsulotlar"])
             return f"✅ {nom}: " + ("zakazi guruhga tashlandi" if yangi else "zakazi o'zgartirildi") + ". " + ", ".join(
                 f"{y['nomi']} {y['miqdor']}" for y in n["zakaz"]["mahsulotlar"]) + (f", {n['zakaz']['yetkazish']}" if n["zakaz"]["yetkazish"] else "")
 
