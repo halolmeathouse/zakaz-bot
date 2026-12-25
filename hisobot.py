@@ -39,7 +39,7 @@ def oraliqlar(sotuvlar, bugun):
     kunlar, tur = {}, {}
     for s, nom, t, summa in sotuvlar:
         s = date.fromisoformat(s)
-        if summa > 0 and t in TURLAR and bugun - timedelta(days=OYNA) <= s <= bugun:
+        if summa > 0 and t in TURLAR and "bir martalik" not in nom.lower() and bugun - timedelta(days=OYNA) <= s <= bugun:
             kunlar.setdefault(nom, set()).add(s)
             tur[nom] = t
     q = []
@@ -61,7 +61,9 @@ def eslatma(sotuvlar, qarzlar, bugun):
     kechikkan = sorted((x for x in q if 0 < kech(x) <= YOQOLGAN), key=kech)
     yoqolgan = sorted((x for x in q if kech(x) > YOQOLGAN), key=kech)
     kechdi = lambda x: f"• {x['nomi']}: {kech(x)} kun kechikdi (har {x['oraliq']} kunda olardi, oxirgi {x['oxirgi']:%d.%m}){qarz(x)}"
-    y = (bolim("🔔 ERTAGA OLISHI KERAK", [x for x in q if kech(x) == -1]) + bolim("📅 BUGUN OLISHI KERAK", [x for x in q if kech(x) == 0])
+    ertaga = [x for x in q if kech(x) == -1]
+    har_kun = [x["nomi"] for x in ertaga if x["oraliq"] == 1]  # bugun ham olgan, har kunlik mijozlar bitta qatorda
+    y = (bolim("🔔 ERTAGA OLISHI KERAK", [x for x in ertaga if x["oraliq"] > 1]) + ([f"🔁 Har kuni oladiganlar, ertaga ham kutamiz: {', '.join(har_kun)}"] if har_kun else []) + bolim("📅 BUGUN OLISHI KERAK", [x for x in q if kech(x) == 0])
          + bolim("⚠️ OLMAY QOLGANLAR, yozib ko'ring", kechikkan, kechdi) + (bolim("🕳 1 OYDAN KO'P OLMAYOTGANLAR", yoqolgan, kechdi) if bugun.weekday() == 0 else []))
     return "\n\n".join(y) or "🔔 Bugun va ertaga olishi kerak bo'lgan yoki kechikkan mijoz yo'q"
 

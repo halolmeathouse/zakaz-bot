@@ -24,6 +24,8 @@ def test_eslatma_oraliq():
     e, b, k = m.split("\n\n")
     assert "Ertaga: har 7 kunda, oxirgi 19.12" in e and "ERTAGA OLISHI KERAK: 1" in e and "• Bugun" in b and "qarzi" not in b
     assert "Kech: 5 kun kechikdi" in k and "qarzi 5 000" in k and not any(x in m for x in ("Yoq", "Yangi", "Xodim", "Nol"))
+    m = H.eslatma(kunlar("Kunlik", 0, 1, 2) + kunlar("Bir martalik mijoz", 6, 13, 20), {}, BUGUN)
+    assert m == "🔁 Har kuni oladiganlar, ertaga ham kutamiz: Kunlik"
     dushanba = H.eslatma(kunlar("Yoq", 60, 65, 70), {}, BUGUN + timedelta(days=3))
     assert "1 OYDAN KO'P" in dushanba and "Yoq" in dushanba
 
