@@ -413,6 +413,25 @@ def test_xodim_lichkasi_oqilmaydi(s):
     yur(f)
 
 
+def test_hamkor_lichkasidan_faqat_zakaz_olinadi(s):
+    async def f():
+        s.bot.get_chat_member.return_value = N(status="member")  # sotuv guruhida bor, xodimdek
+        s.l.d["kartalar"] = {str(MIJOZ): {"nomi": "Sariq bola pizza", "faqat_zakaz": True, "narxsiz": True}}
+        s.ai.navbat = [dict(holat="shikoyat", javob="Uzr", mazmun="maxfiy gap", muammo_turi=["mahsulot"], zakaz=z()),
+                       dict(holat="yangi_zakaz", javob="Qabul qildik", ovozli_javob="Qabul", zakaz=z()), RuntimeError("AI")]
+        await s.l.xabar(m("maxfiy gap"), s.c); await asyncio.sleep(.1)
+        assert not s.bot.send_message.called
+        await s.l.xabar(m("Tovuq 250 kg"), s.c); await asyncio.sleep(.1)
+        assert len(guruh(s)) == 1 and "Sariq bola pizza" in guruh(s)[0].args[1] and not mijoz(s)
+        matn = s.ai.sorov[1]["messages"][1]["content"][-1]["text"]
+        assert "DIQQAT: bu odam hamkor" in matn and "(soatsiz)" in matn and "So'ralsin" not in matn
+        await s.l.xabar(m("yana maxfiy"), s.c); await asyncio.sleep(.1)
+        assert "maxfiy" not in str(s.bot.send_message.call_args_list) and "AI javob bermadi" in str(guruh(s)[-1]) and not mijoz(s)
+    yur(f)
+    shanba = L.datetime(2026, 12, 26, 18)
+    assert L.ertangi_kun(shanba) == "28.12" and L.ertangi_kun(shanba.replace(day=25)) == "26.12"
+
+
 def test_xarita_tugmalari(s):
     async def f():
         s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z(mijoz="Kafe", manzil="Chilonzor")), dict(holat="zakaz_emas", javob="", zakaz=z()),

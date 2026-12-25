@@ -346,6 +346,17 @@ def odatiy_kun(vaqt):
     return f"{vaqt + timedelta(days=vaqt.hour >= 10):%d.%m} 10:00 dan"
 
 
+def ertangi_kun(vaqt):
+    """Faqat zakazi olinadigan hamkor kunni aytmasa: ertasiga, yakshanba o'rniga dushanbaga."""
+    kun = vaqt + timedelta(days=1)
+    return f"{kun + timedelta(days=kun.weekday() == 6):%d.%m}"
+
+
+FAQAT_ZAKAZ = """
+DIQQAT: bu odam hamkor nomidan zakaz beradi, lekin shu yerda ichki ishlar haqida ham yozadi. Faqat mahsulot va miqdor aytilgan ro'yxat yoki joriy zakazga aniq tuzatish zakaz.
+Shartnoma, narx, boshqa mijozlar, tarmoqlar, hisob-kitob, uskuna, savol va gap-so'z: zakaz_emas. Boshqa mijoz nomiga yozilgan mahsulotlar ham zakaz_emas. "kf", "kh" = kg."""
+
+
 def ruschami(matn):
     return len(re.findall("[а-яё]", matn.lower())) > len(re.findall("[a-z]", matn.lower())) and not re.search("[ўқғҳ]", matn.lower())
 
@@ -630,7 +641,8 @@ class Lichka(Yordamchi, Hisobot):
             return
         # Xodimlar bilan yozishmalar va Telegram'ning o'z xabarlari (kirish kodlari) o'qilmaydi.
         # Admin o'zini sinov mijozi qilib qo'ygan bo'lsa (/sinovmijoz), uning akkauntiga mijozdek javob beriladi.
-        if m.chat.id == 777000 or m.chat.id not in self.d["sinov_mijoz"] and await self.xodimmi(m.chat.id, c.bot):
+        if m.chat.id == 777000 or m.chat.id not in self.d["sinov_mijoz"] and not self.d.get("kartalar", {}).get(str(m.chat.id), {}).get("faqat_zakaz") \
+                and await self.xodimmi(m.chat.id, c.bot):
             return
         egadan = m.from_user.id == conn.user.id
         if m.from_user.is_bot and not egadan:
@@ -848,22 +860,30 @@ class Lichka(Yordamchi, Hisobot):
         qoida = QOIDA + (f"\n\nIsmingiz {ism}: mijoz ismingizni so'rasa ayting." if ism else "") + "\n\nKompaniya va narxlar:\n" + self.malumot + self.saboq_matni()
         turi = "yangi" if ch.get("yangi_mijoz") and ch.get("zakaz_soni", 0) <= (1 if joriy else 0) else "doimiy"
         kerak = self.soraladi(ch)
+        hamkor = (ch.get("karta") or {}).get("faqat_zakaz")
+        if hamkor:
+            turi = "doimiy"
         savol = (f"Mijoz turi: {turi}\nOvozli javob: {'kerak' if self.ovoz_kerakmi(ch) else 'kerak emas'}\n"
                  + (f"So'ralsin: {kerak}\n" if kerak and turi == "doimiy" else "") + f"Rekvizit: {'bor' if self.d['rekvizit'] else 'yoq'}\nHozir: {hozir():%Y-%m-%d %H:%M}"
-                 + (f"\nKun aytilmasa: {odatiy_kun(hozir())}" if turi == "doimiy" and not (ch.get("karta") or {}).get("odatiy_vaqt") else "") +
+                 + (f"\nKun aytilmasa: {ertangi_kun(hozir())} (soatsiz)" if hamkor else f"\nKun aytilmasa: {odatiy_kun(hozir())}" if turi == "doimiy" and not (ch.get("karta") or {}).get("odatiy_vaqt") else "") +
                  f"\nHozirgi e'lon: {self.d.get('yangilik') or 'yoq'}\nJoriy zakaz: "
                  f"{json.dumps(joriy, ensure_ascii=False) if joriy else 'yoq'}\nOldingi zakaz: "
                  f"{json.dumps(oldingi['mahsulotlar'], ensure_ascii=False) if oldingi else 'yoq'}\nMijoz kartasi: "
                  f"{json.dumps(ch.get('karta') or {}, ensure_ascii=False)}"
                  + (f"\nMenejer tuzatishlari: {'; '.join(x['matn'] for x in ch['tahrirlar'])}" if joriy and ch.get("tahrirlar") else "") +
-                 f"\n\nSuhbat:\n{suhbat}")
-        return await self.sora(qoida, savol, ZAKAZ_SXEMA, rasmlar), joriy
+                 (FAQAT_ZAKAZ if hamkor else "") + f"\n\nSuhbat:\n{suhbat}")
+        n = await self.sora(qoida, savol, ZAKAZ_SXEMA, rasmlar)
+        if hamkor:  # ichki yozishmadan guruhga zakazdan boshqa hech narsa chiqmaydi
+            n.update(cheklar=[], filiallar=[], muammo_turi=[], mazmun="", mijoz_gapi="", javob="", ovozli_javob="")
+            if n["holat"] in ("shikoyat", "savol"):
+                n["holat"] = "zakaz_emas"
+        return n, joriy
 
     @staticmethod
     def soraladi(ch):
         """Bazada lokatsiyasi yoki telefoni yo'q mijozdan so'raladigan narsa. 7 kunda bir marta, jami 3 martagacha."""
         k, s = ch.get("karta") or {}, ch.get("sorov") or {}
-        if ch.get("guruh") or "hech narsa so'ralmaydi" in k.get("izoh", "") or s.get("soni", 0) >= 3 or \
+        if ch.get("guruh") or k.get("faqat_zakaz") or "hech narsa so'ralmaydi" in k.get("izoh", "") or s.get("soni", 0) >= 3 or \
                 s and hozir() - datetime.fromisoformat(s["vaqt"]) < timedelta(days=7):
             return ""
         return ", ".join(nom for nom, bor in (("lokatsiya", k.get("lokatsiya") or k.get("filiallar")), ("telefon", k.get("telefon"))) if not bor)
@@ -1099,6 +1119,10 @@ class Lichka(Yordamchi, Hisobot):
             # AI ishlamasa ham zakaz yo'qolmasin: xabarning o'zi guruhga boradi.
             log.exception("AI javob bermadi")
             await self.ai_ogoh(e, bot)
+            if (ch.get("karta") or {}).get("faqat_zakaz"):
+                await self.guruhga_yoz(bot, ch, f"⚠️ {ch['karta']['nomi']} lichkaga yozdi, AI javob bermadi. Zakaz bo'lsa, qo'lda tashlang")
+                ch["kutmoqda"] = False
+                return self.saqla()
             y = await self.guruhga_yoz(bot, ch, ("⚠️ Buni odam o'qisin, AI javob bermadi\n👤 " + ch["ism"] + (
                 f" (@{ch['username']})" if ch.get("username") else "") + "\n\n" + self.oxirgi_matn(ch))[:4000])
             if not await self.menejerni_belgila(bot, ch, y.message_id, "Bot bu xabarni o'qiy olmadi, mijozga o'zingiz javob bering") and self.topshiriq_id:
@@ -1658,6 +1682,8 @@ class Lichka(Yordamchi, Hisobot):
         return True
 
     async def javob(self, ch, matn, bot, kuzatsin=True, ovoz="", ruxsatli=False):
+        if (ch.get("karta") or {}).get("faqat_zakaz"):
+            return False  # hamkorning ichki yozishmasiga bot aralashmaydi
         if ch.get("guruh") and not self.d.get("guruh_javob") and not ruxsatli:
             return False  # mijozlar guruhida bot jim, faqat zakazni oladi
         savol = self.oxirgi_matn(ch)
@@ -2089,7 +2115,7 @@ class Lichka(Yordamchi, Hisobot):
             yangi = json.loads(bytes(await f.download_as_bytearray()).decode("utf-8"))
             yangi = {str(int(k)): {a: str(v[a]) for a in ("nomi", "manzil", "telefon", "izoh") if v.get(a)}
                      | ({"lokatsiya": [float(x) for x in v["lokatsiya"]]} if v.get("lokatsiya") else {})
-                     | {a: True for a in ("eski", "guruhga", "javob_beradi", "asl_matn", "faqat_kun") if v.get(a)} | {a: v[a] for a in ("andoza", "odatiy_vaqt", "tayyor_javob", "yopiq", "ru") if v.get(a)}
+                     | {a: True for a in ("eski", "guruhga", "javob_beradi", "asl_matn", "faqat_kun", "faqat_zakaz") if v.get(a)} | {a: v[a] for a in ("andoza", "odatiy_vaqt", "tayyor_javob", "yopiq", "ru") if v.get(a)}
                      | ({"filiallar": {str(n): [float(x) for x in p] for n, p in v["filiallar"].items()}} if v.get("filiallar") else {})
                      for k, v in yangi.items()}
         except Exception:
