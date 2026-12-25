@@ -676,7 +676,7 @@ class Lichka(Yordamchi, Hisobot):
             matn = "[stiker]" if getattr(m, "sticker", None) else "[rasm yoki fayl yubordi]"
         if nuqta:
             ch["lokatsiya"], ch["lokatsiya_vaqt"] = nuqta, hozir().isoformat()
-            ch["karta"]["lokatsiya"] = nuqta
+            self.doimiy_joy(ch, nuqta)
         if not egadan:
             await self.rasm_ol(kalit, m)
         if tahrir:
@@ -691,6 +691,22 @@ class Lichka(Yordamchi, Hisobot):
         self.saqla()
         if not egadan:
             self.rejala(kalit, c.bot)
+
+    @staticmethod
+    def doimiy_joy(ch, nuqta):
+        """Bir martalik uzoq nuqta (taksi, boshqa manzil) doimiy manzilni bosib ketmasin: u faqat shu zakazga ishlatiladi.
+        Bot lokatsiya so'ragan bo'lsa yoki mijoz shu uzoq joyni boshqa kuni yana yuborsa, doimiy manzil almashadi."""
+        def uzoq(a, b, km):
+            return ((a[0] - b[0]) * 111) ** 2 + ((a[1] - b[1]) * 84) ** 2 > km ** 2
+        k, s, bugun = ch["karta"], ch.get("sorov"), hozir().date().isoformat()
+        soralgan = s and hozir() - datetime.fromisoformat(s["vaqt"]) < timedelta(days=7)
+        eski = ch.get("boshqa_joy") or {}
+        if not k.get("lokatsiya") or not uzoq(k["lokatsiya"], nuqta, 3) or soralgan or \
+                eski and eski["kun"] != bugun and not uzoq(eski["nuqta"], nuqta, 0.5):
+            k["lokatsiya"] = nuqta
+            ch.pop("boshqa_joy", None)
+        else:
+            ch["boshqa_joy"] = {"nuqta": nuqta, "kun": bugun}
 
     def guruhdagi(self, uid):
         """Shu odamning mijoz guruhidagi suhbati (bot zakaz oladigan guruhlarda), eng oxirgi zakazlisi."""

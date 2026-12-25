@@ -462,6 +462,17 @@ def test_menejer_id_serverdan(tmp_path, monkeypatch):
     assert L.Lichka(GURUH, ADMIN, "", "m", "k", str(tmp_path), ai=AI()).d["menejerlar"] == [5, 6]
 
 
+def test_uzoq_nuqta_doimiy_manzilni_bosmaydi(s):
+    asl, yaqin, uzoq = [40.91, 69.62], [40.912, 69.621], [41.3, 69.2]
+    ch = {"karta": {}}
+    for nuqta, kutilgan in ((asl, asl), (yaqin, yaqin), (uzoq, yaqin), (uzoq, yaqin)):
+        s.l.doimiy_joy(ch, nuqta); assert ch["karta"]["lokatsiya"] == kutilgan
+    ch["boshqa_joy"]["kun"] = "2020-01-01"; s.l.doimiy_joy(ch, uzoq)
+    assert ch["karta"]["lokatsiya"] == uzoq and "boshqa_joy" not in ch
+    ch["sorov"] = {"vaqt": L.hozir().isoformat(), "soni": 1}; s.l.doimiy_joy(ch, asl)
+    assert ch["karta"]["lokatsiya"] == asl
+
+
 def test_filial_lokatsiyalari(s):
     async def f():
         s.l.d["kartalar"] = {str(MIJOZ): {"nomi": "Original hot dog"}, "5": {"nomi": "Alanga"}, "6": {"nomi": "Alanga 2-filial"}}
