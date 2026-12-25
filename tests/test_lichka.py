@@ -433,6 +433,27 @@ def test_hamkor_lichkasidan_faqat_zakaz_olinadi(s):
     assert L.ertangi_kun(shanba) == "28.12" and L.ertangi_kun(shanba.replace(day=25)) == "26.12"
 
 
+def test_hamkorga_zakaz_qabul_qilindi_deyiladi(s, monkeypatch):
+    async def f():
+        s.bot.get_chat_member.return_value = N(status="member")
+        s.l.d["kartalar"] = {str(MIJOZ): {"nomi": "Hamkor", "faqat_zakaz": True, "qabul_javobi": "Zakaz guruhga jo'natildi"}}
+        s.ai.navbat = [dict(holat="zakaz_emas", javob="Xo'p", zakaz=z()), dict(holat="yangi_zakaz", javob="Qabul", ovozli_javob="Qabul", zakaz=z()),
+                       dict(holat="zakaz_ozgardi", javob="Xo'p", zakaz=z(izoh="tez")), dict(holat="zakaz_emas", javob="Xo'p", zakaz=z())]
+        await s.l.xabar(m("boshqa gap"), s.c); await asyncio.sleep(.1)
+        assert not mijoz(s)
+        await s.l.xabar(m("Tovuq 250 kg"), s.c); await asyncio.sleep(.1)
+        assert len(guruh(s)) == 1 and len(mijoz(s)) == 1 and "Zakaz guruhga jo'natildi" in str(mijoz(s)[0])
+        await s.l.xabar(m("tezroq"), s.c); await asyncio.sleep(.1)
+        await s.l.xabar(m("rahmat"), s.c); await asyncio.sleep(.1)
+        assert len(mijoz(s)) == 1
+        # Guruhga tushmagan zakaz "jo'natildi" deyilmaydi
+        monkeypatch.setattr(s.l, "guruhga", AsyncMock(side_effect=RuntimeError("tarmoq")))
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="Qabul", zakaz=z())]
+        await s.l.xabar(m("Donar 50 kg"), s.c); await asyncio.sleep(.1)
+        assert len(mijoz(s)) == 1
+    yur(f)
+
+
 def test_xarita_tugmalari(s):
     async def f():
         s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z(mijoz="Kafe", manzil="Chilonzor")), dict(holat="zakaz_emas", javob="", zakaz=z()),

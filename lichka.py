@@ -1218,8 +1218,17 @@ class Lichka(Yordamchi, Hisobot, Qolda):
             if all(t.get(rol, {}).get("ha") for rol in rollari(t)) and not t.get("xabar_ketdi"):
                 t["xabar_ketdi"] = True  # mijozga bog'lanishidan oldin tasdiqlab bo'lishgan
                 await self.javob(ch, "✅ Zakazingiz tasdiqlandi. Rahmat!", bot, kuzatsin=False)
+        yangi = not ch["kechik"]["ozgardi"]
         ch["kechik"] = None
         self.saqla()
+        if yangi:
+            await self.hamkorga_ayt(ch, bot)
+
+    async def hamkorga_ayt(self, ch, bot):
+        """Hamkorga bitta tayyor gap, faqat yangi zakazi guruhga tushgandan keyin. Undan boshqa hech narsa yozilmaydi."""
+        k = ch.get("karta") or {}
+        if k.get("faqat_zakaz") and k.get("qabul_javobi") and not self.pauzada(ch):
+            await self.javob(ch, k["qabul_javobi"], bot, kuzatsin=False, hamkorga=True)
 
     async def _kechik(self, kalit, bot, kutish, boshi):
         await asyncio.sleep(kutish)
@@ -1314,6 +1323,7 @@ class Lichka(Yordamchi, Hisobot, Qolda):
                 if ch["zakaz"]["izoh"].strip():
                     n["javob"] += " Вашу просьбу передали отделу продаж." if ru else " Iltimosingizni sotuv bo'limiga yetkazdim."
                 n["ovozli_javob"] = ""
+                await self.hamkorga_ayt(ch, bot)
                 if ch["zakaz"]["izoh"].strip() and self.topshiriq_id and not zakazda:
                     await self.sotuvga(bot, ch, self.murojaat("⚡ Zakaz guruhda bor, lichkada qo'shimcha yozdi", ch, {"mazmun": ch["zakaz"]["izoh"]}))
             elif KECHIK_SOAT[0] <= hozir().hour < KECHIK_SOAT[1]:
@@ -1893,8 +1903,8 @@ class Lichka(Yordamchi, Hisobot, Qolda):
         await m.reply_text("✅ Yangi prays saqlandi. Narx so'raganlarga endi shu rasm ketadi.\nZakaz summasi eski ro'yxatda hisoblanadi, narx o'zgargan bo'lsa menga ayting.")
         return True
 
-    async def javob(self, ch, matn, bot, kuzatsin=True, ovoz="", ruxsatli=False):
-        if (ch.get("karta") or {}).get("faqat_zakaz"):
+    async def javob(self, ch, matn, bot, kuzatsin=True, ovoz="", ruxsatli=False, hamkorga=False):
+        if (ch.get("karta") or {}).get("faqat_zakaz") and not hamkorga:
             return False  # hamkorning ichki yozishmasiga bot aralashmaydi
         if ch.get("guruh") and not self.d.get("guruh_javob") and not ruxsatli:
             return False  # mijozlar guruhida bot jim, faqat zakazni oladi
@@ -1905,7 +1915,7 @@ class Lichka(Yordamchi, Hisobot, Qolda):
         ovoz = ovoz.replace("[[PRAYS]]", "")
         joy = {"business_connection_id": ch["conn"], "message_thread_id": ch.get("mavzu")}
         try:
-            ovozli = await self.ovozli_yubor(ch, matn, ovoz, bot)
+            ovozli = not hamkorga and await self.ovozli_yubor(ch, matn, ovoz, bot)
             if prays:
                 izoh = "" if ovozli else self.rekvizitli(matn)
                 try:
@@ -2383,7 +2393,7 @@ class Lichka(Yordamchi, Hisobot, Qolda):
             yangi = json.loads(bytes(await f.download_as_bytearray()).decode("utf-8"))
             yangi = {str(int(k)): {a: str(v[a]) for a in ("nomi", "manzil", "telefon", "izoh") if v.get(a)}
                      | ({"lokatsiya": [float(x) for x in v["lokatsiya"]]} if v.get("lokatsiya") else {})
-                     | {a: True for a in ("eski", "guruhga", "javob_beradi", "asl_matn", "faqat_kun", "faqat_zakaz") if v.get(a)} | {a: v[a] for a in ("andoza", "odatiy_vaqt", "tayyor_javob", "yopiq", "ru") if v.get(a)}
+                     | {a: True for a in ("eski", "guruhga", "javob_beradi", "asl_matn", "faqat_kun", "faqat_zakaz") if v.get(a)} | {a: v[a] for a in ("andoza", "odatiy_vaqt", "tayyor_javob", "qabul_javobi", "yopiq", "ru") if v.get(a)}
                      | ({"filiallar": {str(n): [float(x) for x in p] for n, p in v["filiallar"].items()}} if v.get("filiallar") else {})
                      for k, v in yangi.items()}
         except Exception:
