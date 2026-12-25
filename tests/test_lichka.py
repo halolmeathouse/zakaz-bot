@@ -663,6 +663,27 @@ def test_guruh_matni():
     assert "Jami: 1 020 000 so'm\n" in L.zakaz_matni(zakaz({"karta": {"nomi": "T", "manzil": "K", "narxlar": {"kotlet 120 gr": 10200}}}))
 
 
+def test_noaniq_zakaz_ogohlantirishi_aniqlangach_ochadi(s):
+    async def f():
+        s.l.masul = {"har_muammo": [(5, "Bunyod")]}; s.l.d["menejerlar"] = [5]; s.l.d["kartalar"] = {str(MIJOZ): {"nomi": "Giro"}}
+        noaniq = z(mahsulotlar=[{"nomi": "?", "miqdor": "5 kg"}], izoh="mahsulot aytilmagan")
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=noaniq)]
+        await s.l.xabar(m("5 kg"), s.c); await asyncio.sleep(.1)
+        msg = s.l.d["chatlar"][KALIT]["guruh_msg"]
+        (belgi,) = s.l.d["ortiqcha"][str(msg)]
+        def javob(matn, i):
+            return N(chat=N(id=GURUH), from_user=N(id=5, first_name="Bunyod", is_bot=False), sender_chat=None, text=matn, caption=None, message_id=i,
+                     reply_to_message=N(message_id=belgi), reply_text=AsyncMock())
+        s.ai.navbat = [dict(tushunarli=False, zakaz=noaniq, narxlar=[]), dict(tushunarli=True, zakaz=z(), narxlar=[])]
+        x = javob("mijozga yozdim", 501); await s.l.tahrirla(x, s.bot)
+        assert not x.reply_text.called and not s.bot.delete_message.called
+        s.bot.delete_message.side_effect = [True, L.TelegramError("huquq yo'q"), True]  # bittasi o'chmasa ham qolgani o'chadi
+        x = javob("donar 20 kg", 502); await s.l.tahrirla(x, s.bot)
+        assert [a.args[1] for a in s.bot.delete_message.call_args_list] == [belgi, 501, 502] and not x.reply_text.called
+        assert "20 kg" in s.bot.edit_message_text.call_args.args[0] and not s.l.d["tahrir"]
+    yur(f)
+
+
 def test_menejer_tahrirlaydi(s, monkeypatch):
     monkeypatch.setattr(L, "YANGI_ROLLAR", ["menejer"])
 
@@ -673,7 +694,7 @@ def test_menejer_tahrirlaydi(s, monkeypatch):
 
     def javob(matn, savol, kim=5):
         return N(chat=N(id=GURUH, type="supergroup"), from_user=N(id=kim, first_name="Bunyod", is_bot=False), sender_chat=None, text=matn, caption=None,
-                 message_id=500, reply_to_message=N(message_id=savol), reply_text=AsyncMock(), is_topic_message=True, message_thread_id=3)
+                 message_id=500, reply_to_message=N(message_id=savol), reply_text=AsyncMock(return_value=N(message_id=600)), is_topic_message=True, message_thread_id=3)
 
     async def yubor(x):
         with pytest.raises(L.ApplicationHandlerStop):
@@ -702,7 +723,9 @@ def test_menejer_tahrirlaydi(s, monkeypatch):
         x = javob("30 kg, narxi 98 ming", savol); await yubor(x)
         matn = s.bot.edit_message_text.call_args
         assert "30 kg" in matn.args[0] and "Jami: 2 940 000 so'm\n" in matn.args[0] and "Bunyod tahrirladi" in matn.args[0]
-        assert matn.kwargs["message_id"] == msg and "✅" in x.reply_text.call_args.args[0] and not s.l.d["tahrir"]
+        assert matn.kwargs["message_id"] == msg and not x.reply_text.called and not s.l.d["tahrir"]
+        ochgan = [a.args[1] for a in s.bot.delete_message.call_args_list]
+        assert savol in ochgan and ochgan.count(500) == 1 and msg not in ochgan and not s.l.d["ortiqcha"]
         assert not mijoz(s) and not s.l.d["guruh_matn"]  # mijozga xabar ketmaydi, gap qo'lda yozilgan zakaz deb olinmaydi
         assert s.l.d["kartalar"][str(MIJOZ)]["narxlar"] == {"Donar 70/30% go'sht": 98000}
         s.ai.navbat = [dict(holat="zakaz_emas", javob="", zakaz=z())]

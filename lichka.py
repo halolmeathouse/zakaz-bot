@@ -482,6 +482,7 @@ class Lichka(Yordamchi, Hisobot):
         self.d.setdefault("xatlar", {})
         self.d.setdefault("eslatmalar", [])
         self.d.setdefault("ichki_tarix", [])
+        self.d.setdefault("ortiqcha", {})
         self.d.setdefault("buyruq_soni", {})
         self.d.setdefault("hisobot", {})
         self.buyruq_qulfi = asyncio.Lock()
@@ -824,13 +825,35 @@ class Lichka(Yordamchi, Hisobot):
         if not odamlar or not msg_id or self.chati(msg_id) != self.guruh_id or self.pauzada(ch):
             return False
         try:
-            await bot.send_message(self.guruh_id, f"⚠️ {html.escape(sabab[:300])}\n👉 " + ", ".join(
+            y = await bot.send_message(self.guruh_id, f"⚠️ {html.escape(sabab[:300])}\n👉 " + ", ".join(
                 f'<a href="tg://user?id={i}">{html.escape(nom)}</a>' for i, nom in odamlar), parse_mode="HTML",
                 message_thread_id=self.mavzu(ch) if mavzu == 0 else mavzu, reply_to_message_id=msg_id, allow_sending_without_reply=True)
+            if sabab != ch.get("zakaz_muammosi"):  # shikoyat haqidagisi zakaz aniqlangach ham qoladi
+                self.ortiqcha(msg_id, y.message_id)
+            t = self.d["tasdiq"].get(str(msg_id)) or {}
+            if ch.get("guruh_msg") == msg_id and t.get("tahrir") and ch.get("zakaz"):  # shu xabarga javob ham zakazni to'g'rilaydi
+                self.d["tahrir"][str(y.message_id)] = {"kalit": t["kalit"], "msg": msg_id, "chat": self.guruh_id, "belgi": True}
             return True
         except TelegramError:
             log.exception("Menejerlar belgilanmadi")
             return False
+
+    def ortiqcha(self, zakaz_msg, *xabarlar):
+        """Zakazni aniqlashtirish yozishmasi: zakaz aniq bo'lgach o'chiriladi, guruhda faqat zakazning o'zi qoladi."""
+        self.d["ortiqcha"].setdefault(str(zakaz_msg), []).extend(xabarlar)
+        for k in list(self.d["ortiqcha"])[:-300]:
+            del self.d["ortiqcha"][k]
+        self.saqla()
+
+    async def tozala(self, zakaz_msg, chat, bot):
+        """Odamlar yozganini Telegram faqat botda "xabarlarni o'chirish" huquqi bo'lsa o'chirtiradi, botnikini huquqsiz ham."""
+        for i in dict.fromkeys(self.d["ortiqcha"].pop(str(zakaz_msg), [])):
+            self.d["tahrir"].pop(str(i), None)
+            try:
+                await bot.delete_message(chat, i)
+            except TelegramError as e:
+                log.info("Ortiqcha xabar o'chmadi: %s", e)
+        self.saqla()
 
     def rejala(self, kalit, bot, kutish=None):
         eski = self.vazifa.get(kalit)
@@ -1758,6 +1781,8 @@ class Lichka(Yordamchi, Hisobot):
         if sabab and ch.get("belgilangan") != [ch["guruh_msg"], sabab] and await self.menejerni_belgila(bot, ch, ch["guruh_msg"], sabab):
             ch["belgilangan"] = [ch["guruh_msg"], sabab]
             self.saqla()
+        elif not sabab and ozgardi and (ch.get("belgilangan") or [None])[0] == ch["guruh_msg"]:
+            await self.tozala(ch["guruh_msg"], self.chati(ch["guruh_msg"]), bot)  # mijozning o'zi aniqlashtirdi
     def joy(self, ch):
         """Zakaz qayerga: shu zakazga yuborilgan nuqta, bo'lmasa mijozning eslab qolingan nuqtasi, bo'lmasa manzil matni."""
         z, k = ch["zakaz"], ch.get("karta") or {}
@@ -1857,6 +1882,8 @@ class Lichka(Yordamchi, Hisobot):
         self.saqla()
         await q.answer()
         await q.edit_message_reply_markup(self.tugma(q.message.message_id))
+        if hammasi:
+            await self.tozala(q.message.message_id, q.message.chat.id, c.bot)
         if hammasi and ch:
             t["xabar_ketdi"] = True
             await self.javob(ch, "✅ Zakazingiz tasdiqlandi. Rahmat!", c.bot, kuzatsin=False)
@@ -1888,18 +1915,27 @@ class Lichka(Yordamchi, Hisobot):
             f"{html.escape(nom)} zakazida nima o'zgarsin? Shu xabarga javob qilib yozing.\nMasalan: donar 30 kg, narxi 98 ming, ertaga 10:00",
             parse_mode="HTML", reply_markup=ForceReply(selective=True), message_thread_id=q.message.message_thread_id,
             reply_to_message_id=i, allow_sending_without_reply=True, disable_notification=True)
+        self.ortiqcha(i, x.message_id)
         self.d["tahrir"][str(x.message_id)] = {"kalit": t["kalit"], "msg": i, "chat": q.message.chat.id}
         for k in list(self.d["tahrir"])[:-100]:
             del self.d["tahrir"][k]
         self.saqla()
 
     async def tahrirla(self, m, bot):
+        x = self.d["tahrir"].get(str(m.reply_to_message.message_id)) or {}
         try:
             javob = await self._tahrirla(m, bot)
         except Exception:
             log.exception("Zakaz tahrirlanmadi")
             javob = "⚠️ Tahrirlab bo'lmadi, birozdan keyin qayta yozing"
-        await m.reply_text(javob, disable_notification=True)
+        if x and self.menejermi(m.from_user.id):
+            self.ortiqcha(x["msg"], m.message_id)
+        if javob:
+            y = await m.reply_text(javob, disable_notification=True)
+            if x:
+                self.ortiqcha(x["msg"], y.message_id)
+        elif javob == "":
+            await self.tozala(x["msg"], m.chat.id, bot)
 
     async def _tahrirla(self, m, bot):
         savol_id, matn = str(m.reply_to_message.message_id), KARTA_RAQAMI.sub("[karta raqami]", m.text or m.caption or "").strip()[:1500]
@@ -1919,6 +1955,8 @@ class Lichka(Yordamchi, Hisobot):
                                 f"{json.dumps(ch['zakaz'], ensure_ascii=False)}\nMijoz kartasi: {json.dumps(ch.get('karta') or {}, ensure_ascii=False)}"
                                 f"\n\nMenejer tuzatishi: {matn}", TAHRIR_SXEMA)
             if not n["tushunarli"] or not n["zakaz"]["mahsulotlar"]:
+                if x.get("belgi"):
+                    return None  # belgilangan xabar tagidagi oddiy gap, zakazga tuzatish emas
                 return "Tushunmadim. Shu savolga qayta javob yozing, masalan: donar 30 kg"
             ch["zakaz"] = n["zakaz"]
             ch["tahrirlar"] = (ch.get("tahrirlar") or [])[-4:] + [{"ism": m.from_user.first_name, "matn": matn}]
@@ -1932,11 +1970,8 @@ class Lichka(Yordamchi, Hisobot):
                     raise
             self.d["tahrir"].pop(savol_id, None)
             self.saqla()
-        try:
-            await bot.delete_message(m.chat.id, int(savol_id))
-        except TelegramError as e:
-            log.warning("Tahrir savoli o'chmadi: %s", e)
-        return "✅ Zakaz tahrirlandi" + (". Mijozga tasdiq ketgan, o'zgarishni unga lichkada yozing" if t.get("xabar_ketdi") else "")
+        # Zakazning o'zi yangilandi, alohida "tahrirlandi" yozuvi kerak emas. Faqat mijoz eski holatini bilsa, ogohlantirish qoladi.
+        return "✅ Tahrirlandi. Mijozga tasdiq ketgan, o'zgarishni unga lichkada yozing" if t.get("xabar_ketdi") else ""
 
     def narx_tayyorla(self, ch):
         """Admin aytgan narxlar va "narxi yozilmaydi" belgisi mijoz kartasiga nomi bo'yicha qo'yiladi."""
