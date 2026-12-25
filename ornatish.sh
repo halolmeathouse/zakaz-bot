@@ -46,7 +46,7 @@ if [ ! -f "$SOZLAMA" ] || [ "${1:-}" = kalit ]; then
   [ -n "$TOKEN" ] && [ -n "$KALIT" ] || { echo "Token yoki kalit bo'sh qoldi"; exit 1; }
   ( umask 077
     { printf 'TELEGRAM_TOKEN=%s\n%s=%s\nDATA_DIR=/var/lib/zakaz-bot\n' "$TOKEN" "$NOM" "$KALIT"
-      for x in GURUH_ID MAVZU_ID ADMIN_ID XOTAM_ID MENEJER_ID RUXSAT_AKKAUNTLAR KECHIK_SOAT KECHIK_DAQIQA FABRIKA TOPSHIRIQ_ID MUAMMO_ID MUAMMO_MASUL XARAJAT_ID XARAJAT_MAVZU SOTUVCHILAR; do
+      for x in GURUH_ID MAVZU_ID ADMIN_ID XOTAM_ID MENEJER_ID RUXSAT_AKKAUNTLAR KECHIK_SOAT KECHIK_DAQIQA FABRIKA TOPSHIRIQ_ID MUAMMO_ID MUAMMO_MASUL XARAJAT_ID XARAJAT_MAVZU LOKATSIYA_KANAL SOTUVCHILAR; do
         if [ -n "${!x:-}" ]; then printf '%s=%s\n' "$x" "${!x}"; fi
       done; } > "$SOZLAMA" )
 fi

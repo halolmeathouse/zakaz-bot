@@ -498,7 +498,9 @@ class Lichka(Yordamchi, Hisobot, Qolda):
         self.d.setdefault("ichki_tarix", [])
         self.d.setdefault("ortiqcha", {})
         self.d.setdefault("otkaz", {})
-        self.d.setdefault("qolda_geo", {})
+        for k in ("qolda_geo", "kanal_joy", "joy_soraldi"):
+            self.d.setdefault(k, {})
+        self.kanal_id = int(os.environ.get("LOKATSIYA_KANAL") or 0)  # mijozlar lokatsiyasi kanali
         self.vaqtli, self.kutayotgan, self.geo_navbat, self.geo_vazifa = {}, [], {}, {}
         self.d.setdefault("buyruq_soni", {})
         self.d.setdefault("hisobot", {})
@@ -1508,7 +1510,7 @@ class Lichka(Yordamchi, Hisobot, Qolda):
             matn = f"Lokatsiya: https://maps.google.com/?q={joy.latitude},{joy.longitude}"
         rasmli = bool(m.photo or m.document)
         self.ichki_yoz(m.message_id, m.from_user.first_name, matn or "[rasm yoki fayl]", m.from_user.id)
-        if not buyuradi or not (matn or rasmli):
+        if not buyuradi or not (matn or rasmli) or await self.ichki_joy(m, c.bot):
             return
         javob = getattr(m, "reply_to_message", None)
         aniq = bool(javob and javob.from_user and javob.from_user.id == c.bot.id) or bool(BOTGA.search(matn)) \
@@ -1530,6 +1532,7 @@ class Lichka(Yordamchi, Hisobot, Qolda):
             self.ichki_yoz(j.message_id, "bot", y, m.from_user.id)
 
     hozir, sodda, linkdagi_nuqta = staticmethod(hozir), staticmethod(sodda), staticmethod(linkdagi_nuqta)
+    yol_qatori = staticmethod(lambda nuqta: [[x] for x in yol_tugmalari(nuqta)])
 
     @staticmethod
     def kartasiz(matn):
@@ -2029,6 +2032,8 @@ class Lichka(Yordamchi, Hisobot, Qolda):
         for x in list(self.d["tasdiq"])[:-1000]:
             del self.d["tasdiq"][x]
         self.saqla()
+        if toza and not ch.get("guruh") and not (ch.get("karta") or {}).get("faqat_zakaz"):
+            self.joy_sora_keyin(m.message_id, bot)
         if toza and eski:
             ochdi = await self.zakazni_ochir(eski, bot)
             await self.sotuvga(bot, ch, self.murojaat("⚡ Zakazi o'zgardi, " + ("yangisini tasdiqlang" if ochdi else "guruhdagi eskisini o'chiring"), ch, {}) + "\n🔗 " + self.havola(m.message_id))
@@ -2474,6 +2479,7 @@ class Lichka(Yordamchi, Hisobot, Qolda):
         app.add_handler(CallbackQueryHandler(self.chek_tushdi, pattern="^lchek$"))
         app.add_handler(CallbackQueryHandler(self.topshiriq_bajarildi, pattern="^ltop$"))
         app.add_handler(CallbackQueryHandler(self.qolda_geo_tanla, pattern="^lgeo:"))
+        app.add_handler(CallbackQueryHandler(self.ichki_joy_tanla, pattern="^ljoy:"))
         app.add_handler(CallbackQueryHandler(self.qaytar, pattern="^lqay:"))
         app.add_handler(CallbackQueryHandler(self.xat, pattern="^lxat:"))
         app.add_handler(CallbackQueryHandler(self.hisobot_toliq, pattern="^lhis:"))

@@ -1554,3 +1554,43 @@ def test_qolda_yozilgan_zakaz_bitta_xabarda(s, monkeypatch):
         s.bot.send_message.side_effect = L.TelegramError("x"); a = await yoz("Oxirgi 9 kg"); await asyncio.sleep(.1)
         assert a not in ochgan() and not s.l.kutayotgan
     yur(f)
+
+
+def test_lokatsiya_2_1_dan_bazaga(s, monkeypatch):
+    import qolda as Q
+    monkeypatch.setattr(Q, "QOLDA_KUTISH", .02); monkeypatch.setattr(Q, "JOY_SORASH", .05)
+    s.l.topshiriq_id, s.l.sotuvchilar, s.l.mavzu_id, s.l.kanal_id = -55, {"5": "Bunyod"}, 9, -77
+    s.l.d["kanal_menyu"] = {"id": 20, "html": "📋 MENYU\n\n🏙 Toshkent\n📍 A\n\n🚚 Viloyatlar\n📍 B"}
+    mid = iter(range(700, 800))
+    async def yoz(matn):
+        x = N(text=matn, caption=None, message_id=next(mid), from_user=N(id=EGA, is_bot=False, first_name="M"), chat=N(id=GURUH, type="supergroup"), is_topic_message=True,
+              message_thread_id=9, reply_to_message=None, location=None)
+        await s.l.qolda(x, s.bot); await asyncio.sleep(.15)
+    def ga(chat): return [a for a in s.bot.send_message.call_args_list if a.args[0] == chat]
+    def pin(a, b, **k): return ichki(None, chat=N(id=-55), location=N(latitude=a, longitude=b), **k)
+
+    async def f():
+        await yoz("Lola kafe\n5 kg donar")
+        assert len(guruh(s)) == 1 and "Navigator" not in str(guruh(s)[0].kwargs["reply_markup"])  # zakaz kutmaydi
+        savol = int(next(iter(s.l.d["topshiriqlar"])).split(":")[1])
+        assert "Lola kafe: zakazi lokatsiyasiz" in ga(-55)[0].args[1]
+        await s.l.ichki_guruh(pin(41.3, 69.25, reply_to_message=N(message_id=savol, from_user=N(id=1), text="x", caption=None)), s.c)
+        assert "41.3" in str(s.bot.edit_message_reply_markup.call_args) and s.l.d["nomli"][L.sodda("Lola kafe")]["lokatsiya"] == [41.3, 69.25]
+        assert ga(-77)[0].args[1] == "📍 Lola kafe" and "Navigator" in str(ga(-77)[0].kwargs["reply_markup"]) and not s.l.d["topshiriqlar"]
+        menyu = s.l.d["kanal_menyu"]["html"].split("\n\n")
+        assert "Lola kafe</a>" in menyu[1] and menyu[2].endswith("B")
+        # Keyingi zakazda tugma darrov bor, qayta so'ralmaydi
+        await yoz("Lola kafe Mirobod\n7 kg")
+        assert "41.3" in str(guruh(s)[1].kwargs["reply_markup"]) and len(ga(-55)) == 1
+        # Javobsiz tashlangan nuqta: kimniki ekani so'raladi. Nom emas, miqdor bo'lsa bazaga yozilmaydi
+        await yoz("Gul kafe\n5 kg"); await yoz("10 kg donar")
+        x = pin(39.6, 66.9); await s.l.ichki_guruh(x, s.c)
+        t = x.reply_text.call_args.kwargs["reply_markup"].inline_keyboard
+        assert [q[0].text for q in t] == ["Gul kafe", "10 kg donar", "Boshqa mijozniki"]
+        q = AsyncMock(); q.data, q.message, q.from_user = t[0][0].callback_data, N(chat=N(id=-55), message_id=1), N(id=5, first_name="Bunyod")
+        await s.l.ichki_joy_tanla(N(callback_query=q), s.c); await s.l.ichki_joy_tanla(N(callback_query=q), s.c)
+        assert s.l.d["nomli"][L.sodda("Gul kafe")]["lokatsiya"] == [39.6, 66.9] and len(ga(-77)) == 2 and "Gul kafe" in s.l.d["kanal_menyu"]["html"].split("\n\n")[2]
+        i = int(next(iter(s.l.d["topshiriqlar"])).split(":")[1])
+        await s.l.ichki_guruh(pin(41.1, 69.2, reply_to_message=N(message_id=i, from_user=N(id=1), text="x", caption=None)), s.c)
+        assert len(ga(-77)) == 2 and len(s.l.d["nomli"]) == 2 and "41.1" in str(s.bot.edit_message_reply_markup.call_args)
+    yur(f)

@@ -250,12 +250,17 @@ class Yordamchi:
                     f.setdefault("filiallar", {})[filial] = nuqta
                 elif nuqta:
                     f["lokatsiya"] = nuqta
+                    await self.kanalga(f, nuqta, bot)
                 return await self.ozgardi(m, bot, "Telegramda topilmagan mijoz nomi bilan saqlandi: " + json.dumps(f, ensure_ascii=False))
             # Mijozlar guruhida karta guruhga bitta emas, har kishiga alohida nusxa: shu guruhdagi hammasi yangilanadi.
             for f in [self.d.setdefault("kartalar", {}).setdefault(uid, {}), *(ch.setdefault("karta", {}) for k, ch in chatlar.items() if k.split(":")[1] == uid)]:
                 f.update(yangi)
             if nuqta:
-                self.joy_saqla(uid, nuqta, filial)
+                bor = self.d["kartalar"][uid].get("lokatsiya") or self.d["kartalar"][uid].get("filiallar")
+                for ch in self.joy_saqla(uid, nuqta, filial):
+                    await self.joy_yangila(ch, bot)
+                if self.d["kartalar"][uid].get("nomi") and not filial and not bor:
+                    await self.kanalga(self.d["kartalar"][uid], nuqta, bot)
             return await self.ozgardi(m, bot, "Karta yangilandi: " + json.dumps({**yangi, **({"lokatsiya": nuqta} if nuqta else {})}, ensure_ascii=False))
         if nom == "elon":
             self.d["yangilik"] = x["matn"].strip()[:2000]

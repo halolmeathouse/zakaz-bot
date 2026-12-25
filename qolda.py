@@ -3,7 +3,7 @@
 Bot odamning xabariga tugma qo'ya olmaydi, shuning uchun zakazni o'zi qayta tashlab, menejernikini o'chiradi.
 Avval yangi xabar chiqadi, keyin eskisi o'chadi: xato bo'lsa menejer yozgani joyida qoladi.
 """
-import asyncio, logging, math, re
+import asyncio, html, logging, math, re
 from datetime import datetime, timedelta
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
@@ -12,6 +12,7 @@ from telegram.error import BadRequest, TelegramError
 log = logging.getLogger("lichka")
 QOLDA_KUTISH = 20  # soniya: menejer zakazni bir necha xabarda yozishi va lokatsiyani ketidan tashlashi mumkin
 QOLDA_TEZ = 3  # lokatsiyasi keldi, faqat ketma-ket kelgan bo'laklari kutiladi
+JOY_SORASH = 120  # soniya: shuncha vaqtda lokatsiya kelmasa, sotuvchilar guruhidan so'raladi
 JOY_KUTISH = timedelta(minutes=15)  # zakaz chiqqanidan keyin kelgan lokatsiya shu vaqtgacha unga qo'shiladi
 SHABLON = re.compile(r"buyurtma", re.I), re.compile(r"^\W*mijoz(\s+nomi)?\s*:", re.I | re.M)
 MIQDOR = re.compile(r"\d\s*(кг|kg|kilo|ta|та|dona|дона|шт|gr|гр|kor|кор|blok|pachka)\b|📦", re.I)
@@ -103,6 +104,10 @@ class Qolda:
         qatorlar = {self.sodda(q.partition(":")[2] if re.match(r"\W*mijoz", q, re.I) else q) for q in matn.splitlines()} - {""}
         topildi = [(f, k) for k, f in [*self.d.get("kartalar", {}).items(), *(("nom:" + k, f) for k, f in self.d.get("nomli", {}).items())]
                    if len(self.sodda(f.get("nomi") or "")) > 3 and self.sodda(f["nomi"]) in qatorlar]
+        if not topildi:  # "Moskva shaurma, Mirobod": nomi boshida, davomi manzil
+            bosh = self.sodda(self.qolda_nomi(matn))
+            topildi = [(f, k) for k, f in [*self.d.get("kartalar", {}).items(), *(("nom:" + k, f) for k, f in self.d.get("nomli", {}).items())]
+                       if len(self.sodda(f.get("nomi") or "")) > 6 and bosh.startswith(self.sodda(f["nomi"]))]
         return topildi[0] if len(topildi) == 1 else ({}, "")
 
     def qolda_yol(self, x, matn, ch=None):
@@ -147,7 +152,6 @@ class Qolda:
             t["joy"] = {"nuqta": x["nuqta"]}
         t["qolda"] = yig()[:4000]
         if x["nuqta"]:
-            self.qolda_bazaga(matn, x["nuqta"], ch if nusxa else None)
             t["geo"] = True
         self.kutayotgan.remove(x)
         self.saqla()
@@ -160,6 +164,10 @@ class Qolda:
             await self.qolda_ochir(i, bot)
         if ch and not nusxa and self.chati(ch["guruh_msg"]) == self.guruh_id:
             await self.menejerni_belgila(bot, ch, y.message_id, "\n".join(q for q in (farq, self.ehtimol(ch["guruh_msg"])) if q))
+        if x["nuqta"]:
+            await self.bazaga(self.qolda_nomi(matn), matn, x["nuqta"], ch if nusxa else None, bot)
+        elif not t["joy"]:
+            self.joy_sora_keyin(y.message_id, bot)
 
     async def qolda_tashla(self, t, bot):
         self.d["tasdiq"]["0"] = t
@@ -175,15 +183,130 @@ class Qolda:
         except TelegramError as e:
             log.warning("Menejer xabari o'chmadi: %s", e)
 
-    def qolda_bazaga(self, matn, nuqta, ch=None):
-        """Bazada joyi yo'q mijozniki saqlanadi. Joyi bor bo'lsa tegilmaydi: bu safar boshqa manzil bo'lishi mumkin."""
+    # ---- lokatsiyasi yo'q mijozlar: sotuvchilar guruhidan bazaga va lokatsiyalar kanaliga ----
+    async def bazaga(self, nom, matn, nuqta, ch, bot):
+        """Keyingi zakazlarda ishlatish uchun saqlaydi. Joyi bor mijozga tegilmaydi: bu safar boshqa manzil bo'lishi mumkin."""
         karta, kalit = self.qolda_karta(matn, ch)
-        if not kalit or karta.get("lokatsiya") or karta.get("filiallar"):
-            return
+        if karta.get("lokatsiya") or karta.get("filiallar") or ch and ch.get("guruh"):
+            return False
+        if not kalit:
+            if MIQDOR.search(nom) or not re.search(r"[^\W\d_]{4}", nom) or re.search(r"buyurtma|zakaz|salom|салом|заказ", nom, re.I):
+                return False  # bu nom emas: adashtirmasin
+            karta = self.d.setdefault("nomli", {}).setdefault(self.sodda(nom), {"nomi": nom})
+            kalit = "nom:" + self.sodda(nom)
         if kalit.startswith("nom:"):
             karta["lokatsiya"] = nuqta
         else:
             self.joy_saqla(kalit, nuqta)
+        self.saqla()
+        await self.kanalga({"nomi": nom, **{k: v for k, v in karta.items() if v}}, nuqta, bot)
+        return True
+
+    async def kanalga(self, karta, nuqta, bot):
+        """Lokatsiyalar kanaliga post, menyusiga qator. Har mijoz bir marta."""
+        nomi = karta["nomi"]
+        if not self.kanal_id or self.sodda(nomi) in self.d["kanal_joy"]:
+            return
+        try:
+            y = await bot.send_message(self.kanal_id, "\n".join(q for q in (
+                f"📍 {nomi}", karta.get("telefon") and f"📞 {karta['telefon']}", karta.get("manzil") and f"🏠 {karta['manzil']}") if q),
+                reply_markup=InlineKeyboardMarkup(self.yol_qatori(nuqta)))
+            self.d["kanal_joy"][self.sodda(nomi)] = y.message_id
+            self.saqla()
+            menyu = self.d.get("kanal_menyu")  # {"id": xabar, "html": matn}
+            if menyu:
+                bolim = "🏙 Toshkent" if 41.16 < nuqta[0] < 41.43 and 69.1 < nuqta[1] < 69.42 else "🚚 Viloyatlar"
+                qismlar = menyu["html"].split("\n\n")
+                i = next((i for i, q in enumerate(qismlar) if bolim in q), len(qismlar) - 1)
+                qismlar[i] += f'\n📍 <a href="https://t.me/c/{str(self.kanal_id).removeprefix("-100")}/{y.message_id}">{html.escape(nomi)}</a>'
+                yangi = "\n\n".join(qismlar)
+                await bot.edit_message_text(yangi, chat_id=self.kanal_id, message_id=menyu["id"], parse_mode="HTML")
+                menyu["html"] = yangi
+                self.saqla()
+        except TelegramError:
+            log.exception("Lokatsiya kanaliga chiqmadi")
+
+    def joy_sora_keyin(self, i, bot):
+        async def kut():
+            await asyncio.sleep(JOY_SORASH)
+            try:
+                await self.joy_sora(str(i), bot)
+            except TelegramError:
+                log.exception("Lokatsiya so'ralmadi")
+        x = asyncio.create_task(kut())
+        self.tahrirda.add(x)
+        x.add_done_callback(self.tahrirda.discard)
+
+    async def joy_sora(self, i, bot):
+        """Zakaz lokatsiyasiz ham tushgan. Bir mijozniki kuniga bir marta so'raladi."""
+        t = self.d["tasdiq"].get(i) or {}
+        ch = self.d["chatlar"].get(t.get("kalit"))
+        if not t or t.get("eskirgan") or any((t.get("joy") or {}).get(k) for k in ("nuqta", "filiallar")) or not t.get("qolda") and not (ch and ch.get("zakaz")):
+            return
+        nom = self.qolda_nomi(t["qolda"]) if t.get("qolda") else ch["zakaz"]["mijoz"] or (ch.get("karta") or {}).get("nomi") or ch["ism"]
+        oldin = self.d["joy_soraldi"].get(self.sodda(nom))
+        if oldin and self.hozir() - datetime.fromisoformat(oldin) < timedelta(days=1):
+            return
+        self.d["joy_soraldi"][self.sodda(nom)] = self.hozir().isoformat()
+        for k in list(self.d["joy_soraldi"])[:-300]:
+            del self.d["joy_soraldi"][k]
+        y = await self.topshiriq_ber(bot, self.topshiriq_id, f"📍 {nom}: zakazi lokatsiyasiz tashlandi. Lokatsiyasini shu xabarga javob qilib tashlang\n🔗 {self.havola(i)}")
+        self.d["topshiriqlar"][f"{self.topshiriq_id}:{y.message_id}"]["joy"] = {"msg": i, "nom": nom}
+        self.saqla()
+
+    async def ichki_joy(self, m, bot):
+        """2+1 ga tashlangan lokatsiya. True: so'ralgan zakaznikiga qo'yildi yoki kimniki ekani so'raldi."""
+        nuqta = [m.location.latitude, m.location.longitude] if m.location else self.linkdagi_nuqta(m.text or "")
+        ochiq = {k: v for k, v in self.d["topshiriqlar"].items() if v.get("joy") and k.startswith(f"{m.chat.id}:")}
+        if not nuqta or not ochiq:
+            return False
+        j = getattr(m, "reply_to_message", None)
+        if j and (kalit := f"{m.chat.id}:{j.message_id}") in ochiq:
+            await self.joy_keldi(kalit, nuqta, m.from_user, bot)
+            return True
+        if j or not m.location:
+            return False
+        self.d["qolda_geo"][f"i{m.message_id}"] = {"nuqta": nuqta}
+        self.saqla()
+        await m.reply_text("📍 Bu qaysi mijozniki?", reply_markup=InlineKeyboardMarkup(
+            [[InlineKeyboardButton(v["joy"]["nom"][:40], callback_data=f"ljoy:{m.message_id}:{k.split(':')[1]}")] for k, v in list(ochiq.items())[-10:]]
+            + [[InlineKeyboardButton("Boshqa mijozniki", callback_data=f"ljoy:{m.message_id}:0")]]))
+        return True
+
+    async def ichki_joy_tanla(self, u, c):
+        q = u.callback_query
+        _, geo, i = q.data.split(":")
+        if not self.buyuradimi(q.from_user.id):
+            return await q.answer("Buni faqat sotuvchilar bosadi", show_alert=True)
+        kalit = f"{q.message.chat.id}:{i}"
+        if i != "0" and not (self.d["topshiriqlar"].get(kalit) or {}).get("joy") or f"i{geo}" not in self.d["qolda_geo"]:
+            return await q.answer("Bu allaqachon belgilangan", show_alert=True)
+        x = self.d["qolda_geo"].pop(f"i{geo}")
+        self.saqla()
+        await q.answer()
+        if i == "0":
+            return await q.edit_message_text("Lokatsiyaga javob qilib yozing: Donarbek, bu falon mijozning lokatsiyasi")
+        nom = self.d["topshiriqlar"][kalit]["joy"]["nom"]
+        await self.joy_keldi(kalit, x["nuqta"], q.from_user, c.bot)
+        await q.edit_message_text(f"✅ {nom}")
+
+    async def joy_keldi(self, kalit, nuqta, kim, bot):
+        v = self.d["topshiriqlar"].pop(kalit)
+        i, nom = v["joy"]["msg"], v["joy"]["nom"]
+        t = self.d["tasdiq"].get(i) or {}
+        ch = self.d["chatlar"].get(t.get("kalit"))
+        if t and not t.get("eskirgan"):
+            t["joy"] = {"nuqta": nuqta}
+            if t.get("qolda"):
+                t["geo"] = True
+            try:
+                await bot.edit_message_reply_markup(chat_id=self.guruh_id, message_id=int(i), reply_markup=self.tugma(int(i)))
+            except TelegramError as e:
+                log.warning("Lokatsiya tugmasi yangilanmadi: %s", e)
+        saqlandi = await self.bazaga(nom, t.get("qolda") or nom, nuqta, ch, bot)
+        self.saqla()
+        await bot.edit_message_text(f"📍 {html.escape(nom)}: lokatsiyasi zakazga qo'yildi" + (", bazaga saqlandi" if saqlandi else "") + f"\n✅ {html.escape(kim.first_name)}",
+                                    chat_id=self.topshiriq_id, message_id=v["id"], parse_mode="HTML")
 
     async def qolda_joyi(self, m, kim, javob, bot):
         nuqta = [m.location.latitude, m.location.longitude]
@@ -271,7 +394,6 @@ class Qolda:
             return self.qolda_kut(x, bot)
         t = self.d["tasdiq"][x]
         t["joy"], t["geo"] = {"nuqta": nuqta}, True
-        self.qolda_bazaga(t["qolda"], nuqta, self.d["chatlar"].get(t.get("kalit")))
         self.saqla()
         try:
             await bot.edit_message_reply_markup(chat_id=self.guruh_id, message_id=int(x), reply_markup=self.tugma(int(x)))
@@ -279,6 +401,7 @@ class Qolda:
             if "not modified" not in str(e).lower():
                 raise
         await self.qolda_ochir(geo, bot)
+        await self.bazaga(self.qolda_nomi(t["qolda"]), t["qolda"], nuqta, self.d["chatlar"].get(t.get("kalit")), bot)
 
     async def qolda_tahrir(self, x, matn, bot, kim):
         """✏️ javobi: so'zma-so'z matnda faqat aytilgan joy o'zgaradi."""
