@@ -54,6 +54,29 @@ def m(matn="20 kg donar", kim=MIJOZ, **k):
              contact=None, location=None), **k})
 
 
+def agent(s, *javoblar):
+    """Claude o'rnida: ro'yxat bo'lsa asboblar chaqiruvi [(nom, kirish)], matn bo'lsa oxirgi javob. Asbobsiz so'rovlar s.ai.navbat dan."""
+    navbat, sorov = list(javoblar), []
+    async def create(**k):
+        sorov.append(json.loads(json.dumps({**k, "tools": k.get("tools", [])}, default=lambda x: x.__dict__)))
+        x = navbat.pop(0) if k.get("tools") else json.dumps(s.ai.navbat.pop(0))
+        if isinstance(x, Exception):
+            raise x
+        asbobmi = isinstance(x, list)
+        return N(stop_reason="tool_use" if asbobmi else "end_turn", usage=N(input_tokens=1, cache_read_input_tokens=0, output_tokens=1),
+                 content=[N(type="tool_use", id=f"t{i}", name=n, input=y) for i, (n, y) in enumerate(x)] if asbobmi else [N(type="text", text=x)])
+    s.l.claude = N(beta=N(messages=N(create=create)))
+    return sorov
+
+
+def ichki(matn, kim=5, ism="Bunyod", **k):
+    x = AsyncMock(); x.reply_text.return_value = N(message_id=9000)
+    for nom, y in {**dict(chat=N(id=-8), text=matn, caption=None, voice=None, video_note=None, photo=None, document=None, forward_origin=None, message_id=70,
+                          reply_to_message=None, from_user=N(id=kim, first_name=ism, is_bot=False)), **k}.items():
+        setattr(x, nom, y)
+    return x
+
+
 def guruh(s): return [a for a in s.bot.send_message.call_args_list if a.args[0] == GURUH]
 def mijoz(s): return [a for a in s.bot.send_message.call_args_list if a.args[0] == MIJOZ]
 def yur(f): asyncio.run(f())
@@ -841,11 +864,12 @@ def test_rekvizit_faqat_admin_yozgani(s):
 def test_topshiriq_sotuvchilar_guruhida(s):
     async def f():
         s.l.topshiriq_id, s.l.sotuvchilar = -8, {"5": "Bunyod"}
-        s.ai.navbat = [dict(amallar=[dict(tur="topshiriq", mijoz=0, kimga="5", matn="Dots <filialiga> qo'ng'iroq", muddat="25.12 10:00")])]
-        x = dict(chat=N(id=-8), text="Bunyod ertaga 10 da Dotsga tel qil", voice=None, video_note=None, forward_origin=None)
-        await s.l.ichki_guruh(N(from_user=N(id=5, first_name="B"), **x), s.c)  # sotuvchining gapi o'qilmaydi
-        assert not s.ai.sorov
-        await s.l.ichki_guruh(N(from_user=N(id=ADMIN, first_name="L"), **x), s.c)
+        gap = "Bunyod ertaga 10 da Dotsga tel qil"
+        sorov = agent(s, [("topshiriq", dict(kimga="5", matn="Dots <filialiga> qo'ng'iroq", muddat="25.12 10:00"))], "-")
+        await s.l.ichki_guruh(ichki(gap), s.c)  # sotuvchilarning o'zaro gapi AI'ga bormaydi
+        assert not sorov
+        x = ichki(gap, kim=ADMIN); await s.l.ichki_guruh(x, s.c)
+        assert "Botga aytilgan: ehtimol" in str(sorov[0]) and not x.reply_text.called
         a = s.bot.send_message.call_args
         assert a.args[0] == -8 and "tg://user?id=5" in a.args[1] and "&lt;filialiga&gt;" in a.args[1] and "⏰ 25.12 10:00" in a.args[1]
         (k, _), = s.l.d["topshiriqlar"].items()
@@ -853,7 +877,7 @@ def test_topshiriq_sotuvchilar_guruhida(s):
         await s.l.topshiriq_bajarildi(N(callback_query=q), s.c); assert s.l.d["topshiriqlar"]
         q.from_user = N(id=5, first_name="Bunyod")
         await s.l.topshiriq_bajarildi(N(callback_query=q), s.c); assert not s.l.d["topshiriqlar"]
-        s.ai.navbat = [dict(holat="savol", javob="Yetkazdim", zakaz=z(mahsulotlar=[]))]
+        s.l.claude, s.ai.navbat = None, [dict(holat="savol", javob="Yetkazdim", zakaz=z(mahsulotlar=[]))]
         await s.l.xabar(m("qarzim qancha"), s.c); await asyncio.sleep(.1)
         assert any(a.args[0] == -8 and "❓ Savol" in a.args[1] for a in s.bot.send_message.call_args_list) and not guruh(s)
     yur(f)
@@ -1180,46 +1204,95 @@ def test_guruhda_dubl_zakaz_bolmaydi(s):
 
 def test_2_1_guruhida_botga_buyruq(s):
     async def f():
-        s.l.topshiriq_id, s.l.sotuvchilar = -8, {"5": "Bunyod"}
-        s.l.d["chatlar"][KALIT] = dict(tarix=[], zakaz=z(), zakaz_vaqt=L.hozir().isoformat(), guruh_msg=None, karta={"nomi": "Bek kafe"}, ism="Ali", chat_id=MIJOZ, conn="c")
-        def a(tur, matn="", **k): return dict(amallar=[{**dict(tur=tur, mijoz=1, kimga="", matn=matn, muddat=""), **k}])
-        async def yoz(matn, javob, kim=5, **k):
-            s.ai.navbat = javob
-            x = AsyncMock(); x.chat, x.text, x.voice, x.video_note, x.forward_origin, x.message_id = N(id=-8), matn, None, None, None, 70
-            x.reply_to_message, x.from_user = k.get("reply"), N(id=kim, first_name="Bunyod")
+        s.l.topshiriq_id, s.l.sotuvchilar, s.l.muammo_id = -8, {"5": "Bunyod"}, 1100
+        s.l.d["chatlar"][KALIT] = dict(tarix=[dict(kim="mijoz", matn="qachon keladi", vaqt=L.hozir().isoformat())], zakaz=z(), zakaz_vaqt=L.hozir().isoformat(),
+                                       guruh_msg=None, karta={"nomi": "Bek kafe"}, ism="Ali", chat_id=MIJOZ, conn="c")
+        async def yoz(matn, *javob, **k):
+            sorov = agent(s, *javob); x = ichki(matn, **k)
             await s.l.ichki_guruh(x, s.c)
+            s.natija = str(sorov[1]["messages"][-1]["content"]) if len(sorov) > 1 else ""  # birinchi asbob nima qaytardi
+            yoz.sorov = sorov
             return x.reply_text.call_args.args[0] if x.reply_text.call_args else None
-        # O'zaro gap va begona odam o'qilmaydi
-        assert await yoz("Bek kafega yozib qo'y", []) is None and await yoz("Donarbek zakazni o'chir", [], kim=77) is None and not s.ai.sorov
-        # Rahbarning botga aytilmagan gapidan faqat topshiriq chiqadi
-        assert await yoz("Bek kafe zakazini bekor qil", [a("zakaz_bekor")], kim=ADMIN) is None and s.l.d["chatlar"][KALIT]["zakaz"]
+        async def asbob(nom, /, kim=ADMIN, **y):
+            sorov = agent(s, [(nom, y)], "bo'ldi")
+            await s.l.ichki_guruh(ichki("Donarbek qil", kim=kim), s.c)
+            return next(b["content"] for q in reversed(sorov) if q["tools"] for b in q["messages"][-1]["content"] if b["type"] == "tool_result")
+        # O'zaro gap va begona odam AI'ga bormaydi, "-" javobi guruhga chiqmaydi
+        assert await yoz("Bek kafega yozib qo'y") is None and await yoz("Donarbek zakazni o'chir", kim=77) is None and not yoz.sorov
+        assert await yoz("Bugun havo yaxshi-ku", "-", kim=ADMIN) is None and yoz.sorov
+        # Bir necha qadam: topadi, o'qiydi, javob beradi. Oldingi gaplar va mijoz ko'rinadi
+        assert await yoz("Donarbek, Bek kafe nima deyapti", [("mijoz_qidir", dict(soz="bek"))], [("suhbat", dict(mijoz=KALIT))], "Qachon kelishini so'rayapti") == "Qachon kelishini so'rayapti"
+        assert f"[{KALIT}] Bek kafe" in s.natija and "qachon keladi" in str(yoz.sorov[2]["messages"][-1]) and "Bugun havo" in str(yoz.sorov[0]["messages"])
+        # Bot javobidan keyingi gap ismsiz ham botga bo'lishi mumkin
+        assert await yoz("unga nima deymiz", "Ertaga deng") == "Ertaga deng"
         # Mijozga xabar faqat tugma bosilganda ketadi
-        await yoz("Donarbek, Bek kafega ertaga 11 da borishini yoz", [a("mijozga_yoz", "Ertaga 11:00 da boradi")])
-        assert "[1] Bek kafe" in str(s.ai.sorov[-1]) and not mijoz(s)
+        assert "Hali yuborilmadi" in await asbob("mijozga_yoz", mijozlar=[KALIT], matn="Ertaga 11:00 da boradi") and not mijoz(s)
+        assert "xato" in await asbob("mijozga_yoz", mijozlar=[KALIT, "yoq"], matn="x") and len(s.l.d["xatlar"]) == 1
         (mid, _), = s.l.d["xatlar"].items()
         q = AsyncMock(); q.message, q.data = N(chat=N(id=-8), message_id=int(mid)), "lxat:ha"
         q.from_user = N(id=77, first_name="Begona"); await s.l.xat(N(callback_query=q), s.c); assert not mijoz(s)
         q.from_user = N(id=5, first_name="Bunyod"); await s.l.xat(N(callback_query=q), s.c); await s.l.xat(N(callback_query=q), s.c)
         assert len(mijoz(s)) == 1 and "11:00" in mijoz(s)[0].args[1] and "yuborildi" in q.edit_message_text.call_args.args[0]
+        s.l.d["xatlar"]["7"] = {"kalit": KALIT, "matn": "eski"}; q.message.message_id = 7  # yangilanishdan oldingi yozuv
+        await s.l.xat(N(callback_query=q), s.c); assert len(mijoz(s)) == 2
         # Zakaz: tahrir, yangi, bekor
         t = dict(tushunarli=True, narxlar=[], zakaz=z(mahsulotlar=[{"nomi": "Donar", "miqdor": "30 kg", "narx": 0, "soni": 30}], jami=0))
-        assert "o'zgartirildi. Donar 30 kg" in await yoz("Donarbek Bek kafe 30 kg bo'lsin", [a("zakaz_tahrir", "30 kg"), t])
+        s.ai.navbat = [t, t, t]
+        assert "o'zgartirildi. Donar 30 kg" in await asbob("zakaz_tahrir", mijoz=KALIT, matn="30 kg")
         # Pauza paytidagi zakaz guruhda menejerniki: bot "bajardim" demaydi
         i = str(s.l.d["chatlar"][KALIT]["guruh_msg"]); s.l.d["tasdiq"][i]["chat"] = ADMIN
-        assert "o'zingiz tuzating" in await yoz("Donarbek Bek kafe 30 kg bo'lsin", [a("zakaz_tahrir", "30 kg"), t])
+        assert "o'zingiz tuzating" in await asbob("zakaz_tahrir", mijoz=KALIT, matn="30 kg")
         s.l.d["tasdiq"][i]["chat"] = GURUH
-        n = len(guruh(s)); assert "tashlandi" in await yoz("bot, Bek kafega 30 kg zakaz tashla", [a("zakaz_yangi", "30 kg"), t]) and len(guruh(s)) == n + 1
-        assert "bekor" in await yoz("Donarbek bekor qil", [a("zakaz_bekor")], reply=N(message_id=1, text="Bek kafe", caption=None, from_user=N(id=1)))
-        assert "topilmadi" in await yoz("Donarbek Bek kafe bekor", [a("zakaz_bekor")])
-        assert "Qaysi mijoz" in await yoz("Donarbek unga yoz", [a("mijozga_yoz", "x", mijoz=9)])
-        # Doimiy qoidani faqat rahbar beradi
-        assert "Lochin aka" in await yoz("Donarbek doim shunday qil", [a("qoida", "Q")]) and not s.l.d["saboqlar"]
-        await yoz("Donarbek doim shunday qil", [a("qoida", "Q")], kim=ADMIN); assert s.l.d["saboqlar"]
+        n = len(guruh(s)); assert "tashlandi" in await asbob("zakaz_yangi", mijoz=KALIT, matn="30 kg") and len(guruh(s)) == n + 1
+        assert "Donar 30 kg" in await asbob("zakazlar", kun=1) and "bekor" in await asbob("zakaz_bekor", mijoz=KALIT)
+        assert "topilmadi" in await asbob("zakaz_bekor", mijoz=KALIT) and "id yo'q" in await asbob("zakaz_bekor", mijoz="9:9")
+        # Uchalasi teng: sotuvchi ham narx, qoida, karta, e'lon qo'yadi, rahbarga xabar boradi
+        n = len([a for a in s.bot.send_message.call_args_list if a.args[0] == ADMIN])
+        assert "93 000" in await asbob("narx_qoy", kim=5, nom="Bek kafe", mahsulot="Donar", narx=93000) and s.l.d["narx_royxati"]["Bek kafe"] == {"Donar": 93000}
+        await asbob("qoida_qosh", kim=5, matn="Q"); await asbob("elon", kim=5, matn="1-yanvar yopiq"); await asbob("jim", kim=5, mijoz=KALIT, jim=True)
+        await asbob("karta", kim=5, mijoz=KALIT, telefon="998", lokatsiya="https://maps.google.com/?q=41.3,69.2")
+        ch = s.l.d["chatlar"][KALIT]
+        assert s.l.d["saboqlar"][0]["tuzatish"] == "Q" and s.l.d["yangilik"] and ch["jim"] and ch["karta"]["telefon"] == "998" and ch["karta"]["lokatsiya"] == [41.3, 69.2]
+        assert len([a for a in s.bot.send_message.call_args_list if a.args[0] == ADMIN]) == n + 5
+        await asbob("qoida_ochir", raqam=1); assert not s.l.d["saboqlar"]
+        # Odamni chaqirish, topshiriqni yopish, faqat o'z xabarini o'chirish
+        await asbob("chaqir", odam="5", matn="Lochin aka chaqiryapti"); assert "tg://user?id=5" in s.bot.send_message.call_args.args[1]
+        assert "sotuvchi id yo'q" in await asbob("topshiriq", matn="x", kimga="99")
+        await asbob("topshiriq", matn="tel qil", kimga="5"); i = int(next(iter(s.l.d["topshiriqlar"])).split(":")[1])
+        assert await asbob("topshiriq_yop", raqam=i, izoh="bekor qilindi") == "Yopildi" and not s.l.d["topshiriqlar"]
+        assert "mening xabarim emas" in await asbob("xabarimni_ochir", raqam=70) and not s.bot.delete_message.called
+        assert await asbob("xabarimni_ochir", raqam=i) == "O'chirildi" and s.bot.delete_message.call_args.args == (-8, i)
+        assert "Yozildi" in await asbob("guruhga_yoz", bolim="muammolar", matn="x") and s.bot.send_message.call_args.kwargs["message_thread_id"] == 1100
         # Eslatma
-        assert "Qachon" in await yoz("Donarbek eslat", [a("eslatma", "tel", muddat="")])
+        assert "Qachon" in await asbob("eslatma", matn="tel", muddat="")
         v = L.hozir() + L.timedelta(days=1)
-        assert "eslataman" in await yoz("Donarbek eslat", [a("eslatma", "tel", muddat=v.strftime("%d.%m %H:%M"))]) and len(s.l.d["eslatmalar"]) == 1
+        assert "eslataman" in await asbob("eslatma", matn="tel", muddat=v.strftime("%d.%m %H:%M")) and len(s.l.d["eslatmalar"]) == 1
         s.l.d["eslatmalar"][0]["vaqt"] = L.hozir().isoformat(); s.l.eslatmani_kut(s.l.d["eslatmalar"][0], s.bot); await asyncio.sleep(.05)
         assert not s.l.d["eslatmalar"] and "Eslatma: tel" in s.bot.send_message.call_args.args[1]
-        assert "⚠️" in await yoz("Donarbek salom", [RuntimeError("x")])
+        # Xato: jim qolmaydi, nima qilib ulgurganini aytadi
+        assert "⚠️" in await yoz("Donarbek salom", RuntimeError("x"))
+        assert "elon" in await yoz("Donarbek e'lon", [("elon", dict(matn="A"))], RuntimeError("x"))
+        assert "bajarilmadi" in await asbob("elon") and "⚠️" in await yoz("Donarbek", *[[("narxlar", {})]] * 12)
+        s.l.d["buyruq_soni"]["soni"] = 999; assert "chegarasi" in await yoz("Donarbek salom", "x")
+    yur(f)
+
+
+def test_2_1_guruhida_ovoz_va_rasm(s):
+    async def f():
+        s.l.topshiriq_id, s.l.sotuvchilar = -8, {"5": "Bunyod"}
+        for matn in ("Donorbek zakaz nechta", "Anorbek zakaz nechta", "Донарбек, zakaz nechta"):
+            assert L.BOTGA.search(matn)
+        # Ovozda ismi eshitilmasa ham AI o'zi hal qiladi
+        s.l.ovoz = AsyncMock(return_value="(ovozli xabar) bugun nechta zakaz bor"); sorov = agent(s, "3 ta")
+        x = ichki(None, voice=N()); await s.l.ichki_guruh(x, s.c)
+        assert x.reply_text.call_args.args[0] == "3 ta" and "ehtimol" in str(sorov[0]["messages"])
+        s.l.ovoz.return_value = L.OVOZSIZ; x = ichki(None, voice=N()); await s.l.ichki_guruh(x, s.c)
+        assert "yozib yuboring" in x.reply_text.call_args.args[0] and len(sorov) == 1
+        # Rasm va javob berilgan xabardagi rasm birga boradi
+        def rasm(b):
+            p = AsyncMock(); p.file_size, p.mime_type, p.file_id, p.file_unique_id = 10, None, "R", "u"
+            p.get_file.return_value.download_as_bytearray.return_value = bytearray(b); return [p]
+        sorov = agent(s, "Ko'rdim")
+        await s.l.ichki_guruh(ichki(None, caption="Donarbek bu nima", photo=rasm(b"x"), reply_to_message=ichki(None, photo=rasm(b"y"))), s.c)
+        assert [b["type"] for b in sorov[0]["messages"][0]["content"]] == ["image", "image", "text"] and not s.l.rasm
     yur(f)
