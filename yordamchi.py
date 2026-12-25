@@ -2,7 +2,6 @@
 import html
 import json
 import logging
-import os
 import re
 from datetime import datetime, timedelta
 
@@ -48,6 +47,8 @@ ASBOBLAR = [
     asbob("zakazlar", "Bot olgan zakazlar, mijozlar bo'yicha oxirgisi.", ["kun"], kun=(int, "oxirgi necha kun, 1-30")),
     asbob("guruh_yozuvlari", "Menejerlar sotuv guruhiga qo'lda yozgan oxirgi 60 ta xabar (zakazlar va gaplar)."),
     asbob("qarz", "ERP dagi qarz, avans, jami sotuv va to'lov (kuniga bir marta yangilanadi, vaqti ko'rsatiladi). nom bo'sh bo'lsa, eng katta qarzdorlar va jami.", nom=(str, "mijoz nomining bir qismi")),
+    asbob("savdo", "ERP dagi sotuv: davr bo'yicha jami, turlar va mijozlar. nom berilsa, shu mijozning sotuvlari va odatdagi olish oralig'i ham.", ["dan", "gacha"], dan=(str, "2026-12-01"), gacha=(str, "2026-12-25"), nom=(str, "mijoz nomining bir qismi")),
+    asbob("hisobot", "Tayyor kunlik hisobot matni: savdo (kechagi), eslatma (kim qachon olishi kerak), qarz (qarzdorlar bo'lib).", ["tur"], tur=(str, "savdo, eslatma yoki qarz")),
     asbob("narxlar", "Mijozning kelishilgan narxlari. nom bo'sh bo'lsa, umumiy narxlar ham.", nom=(str, "mijoz nomining bir qismi")),
     asbob("mijozga_yoz", "Bir yoki bir nechta mijozga bir xil xabar tayyorlaydi. Guruhda odam tugmani bosgandan keyin ketadi.", ["mijozlar", "matn"], mijozlar=(list, "mijoz id lari"), matn=(str, "tayyor xabar")),
     asbob("zakaz_yangi", "Mijoz uchun yangi zakazni sotuv guruhiga tashlaydi.", ["mijoz", "matn"], mijoz=MIJOZ, matn=(str, "zakaz, aytilganidek")),
@@ -137,7 +138,7 @@ class Yordamchi:
                         log.exception("Asbob ishlamadi: %s", b.name)
                         y, xato = f"Xato, bajarilmadi: {type(e).__name__}", True
                     log.info("Buyruq (%s): %s %s", m.from_user.id, b.name, "xato" if xato else "bo'ldi")
-                    if not xato and b.name not in ("mijoz_qidir", "suhbat", "zakazlar", "guruh_yozuvlari", "narxlar", "qarz"):
+                    if not xato and b.name not in ("mijoz_qidir", "suhbat", "zakazlar", "guruh_yozuvlari", "narxlar", "qarz", "savdo", "hisobot"):
                         qilingan.append(b.name)
                     natija.append({"type": "tool_result", "tool_use_id": b.id, "content": str(y)[:20000] or "Bajarildi", **({"is_error": True} if xato else {})})
                 xabarlar.append({"role": "user", "content": natija})
@@ -170,6 +171,10 @@ class Yordamchi:
             return "\n---\n".join(f"{t['vaqt'][5:16]}: {t['matn']}" for t in self.d["guruh_matn"]) or "Bo'sh"
         if nom == "qarz":
             return self.qarz(x.get("nom", ""))
+        if nom == "savdo":
+            return self.savdo_sorovi(x["dan"], x["gacha"], x.get("nom", ""))
+        if nom == "hisobot":
+            return self.hisobot_matni(x["tur"])
         if nom == "narxlar":
             s = self.sodda(x.get("nom", ""))
             return json.dumps({n: f for n, f in self.d["narx_royxati"].items() if s in self.sodda(n)}, ensure_ascii=False) + "\nNarxi yozilmaydigan mijozlar: " + ", ".join(self.d["narxsiz"])
@@ -260,11 +265,9 @@ class Yordamchi:
 
     def qarz(self, nom):
         """ERP dan olingan nusxa: malumot papkasidagi qarz.json, {"vaqt": ..., "mijozlar": [{"nomi", "tur", "qarz", "avans", "sotuv", "tolov"}]}."""
-        fayl = os.path.join(os.path.dirname(self.fayl), "qarz.json")
-        if not os.path.exists(fayl):
+        d = self.erp("qarz.json")
+        if not d:
             return "ERP ma'lumoti hali yuklanmagan"
-        with open(fayl, encoding="utf-8") as f:
-            d = json.load(f)
         son = lambda x: f"{x:,}".replace(",", " ")
         qator = lambda y: f"{y['nomi']} ({y['tur']}): qarz {son(y['qarz'])}, avans {son(y['avans'])}, jami sotuv {son(y['sotuv'])}, to'lagan {son(y['tolov'])}"
         bosh = f"ERP, {d['vaqt']} holatiga, so'mda\n"

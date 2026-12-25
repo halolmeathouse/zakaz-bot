@@ -15,6 +15,7 @@ from telegram import ForceReply, InlineKeyboardButton, InlineKeyboardMarkup, Upd
 from telegram.error import BadRequest, TelegramError
 from telegram.ext import ApplicationHandlerStop, CallbackQueryHandler, CommandHandler, MessageHandler, TypeHandler, filters
 
+from hisobot import Hisobot
 from yordamchi import Yordamchi
 
 log = logging.getLogger("lichka")
@@ -418,7 +419,7 @@ def rollari(t):
     return t.get("rollar") or list(ROLLAR)
 
 
-class Lichka(Yordamchi):
+class Lichka(Yordamchi, Hisobot):
     def __init__(self, guruh_id, admin_id, malumot, model, openai_key, papka=".", ai=None, mavzu_id=None, claude=None):
         self.mavzu_id = mavzu_id
         self.guruh_id, self.admin_id, self.malumot, self.model = guruh_id, admin_id, malumot, model
@@ -461,6 +462,7 @@ class Lichka(Yordamchi):
         self.d.setdefault("eslatmalar", [])
         self.d.setdefault("ichki_tarix", [])
         self.d.setdefault("buyruq_soni", {})
+        self.d.setdefault("hisobot", {})
         self.buyruq_qulfi = asyncio.Lock()
         self.d.setdefault("narx_royxati", {})
         self.kechikkan, self.tahrirda = {}, set()
@@ -2136,6 +2138,7 @@ class Lichka(Yordamchi):
         """Bot o'chib yonganda javobsiz qolgan xabarlarni ishlaydi."""
         for x in self.d["eslatmalar"]:
             self.eslatmani_kut(x, app.bot)
+        self.hisobot_vazifasi = asyncio.create_task(self.hisobot_kut(app.bot))
         for kalit, ch in self.d["chatlar"].items():
             if ch.get("kutmoqda"):
                 self.rejala(kalit, app.bot)
