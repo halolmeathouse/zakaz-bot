@@ -2155,6 +2155,7 @@ class Lichka(Yordamchi, Hisobot):
         app.add_handler(CallbackQueryHandler(self.chek_tushdi, pattern="^lchek$"))
         app.add_handler(CallbackQueryHandler(self.topshiriq_bajarildi, pattern="^ltop$"))
         app.add_handler(CallbackQueryHandler(self.xat, pattern="^lxat:"))
+        app.add_handler(CallbackQueryHandler(self.hisobot_toliq, pattern="^lhis:"))
         app.add_handler(CallbackQueryHandler(self.guruh_ruxsati, pattern="^lguruh:"))
         for nom, f in (("id", self.guruh_id_ayt), ("mijoz", self.mijoz_kartasi), ("jim", self.jim), ("narx", self.narx), ("narxsiz", self.narx), ("guruh", self.guruh_pauza), ("guruhjavob", self.guruh_javobi), ("ism", self.ism), ("sinovmijoz", self.sinov_mijozi), ("ovozlijavob", self.ovoz_hammaga), ("rekvizit", self.rekvizit), ("topshiriqlar", self.topshiriqlar), ("elon", self.yangilik), ("sinov", self.sinov), ("yonalt", self.yonalt), ("tugma", self.tugma_qoy), ("qayta", self.qayta), ("tikla", self.tikla), ("xotam", self.lavozim), ("menejer", self.lavozim),
                        ("saboqlar", self.saboqlar), ("orgat", self.saboqlar), ("ochir", self.saboqlar)):
