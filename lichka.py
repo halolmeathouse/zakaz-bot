@@ -726,7 +726,10 @@ class Lichka(Yordamchi, Hisobot, Qolda):
                      **{k: f[k] for k in ("telefon", "lokatsiya") if f.get(k)}}
             self.d["chatlar"].setdefault(kalit, {"tarix": [], "zakaz": None, "yangi_mijoz": False})["karta"] = karta
             await self.yoz(kalit, m, c, tahrir, False, matni=x, conn=cid, ism=f["nomi"], username=None)
-        if not zakazlar and undan and (rasmli or re.search(r"\d+\s*(кг|kg|шт|sht)", matn, re.I)):
+        vaqti = not zakazlar and undan and not rasmli and re.search(r"бугун|[эе]рта|ташкари|bugun|erta|tashqari", matn, re.I)
+        if vaqti:  # "сити моллни ертага" kabi iltimos qaysi zakazlarga tegishli ekanini odam hal qiladi
+            await self.topshiriq_ber(c.bot, self.topshiriq_id, f"⚡ {tarmoq['nomi']} yetkazish haqida yozdi: {matn[:300]}")
+        elif not zakazlar and undan and (rasmli or re.search(r"\d+\s*(кг|kg|шт|sht)", matn, re.I)):
             # Zakaz yo'qolmasin: filiali tanilmadi, odam ko'radi.
             await self.sotuvga(c.bot, self.d["chatlar"].setdefault(f"{conn.user.id}:{m.chat.id}", {"tarix": [], "zakaz": None, "chat_id": m.chat.id, "conn": cid, "ism": m.chat.full_name}),
                                f"⚡ {tarmoq['nomi']} zakazi keldi, filiali noma'lum: {matn[:200] or 'rasmda yozilmagan'}. Qo'lda tashlang")

@@ -1653,6 +1653,8 @@ def test_tarmoq_filiallari_hamkor_forwardidan(s, monkeypatch):
         await s.l.xabar(fw(kim=9, **rasm(None)), s.c); await asyncio.sleep(.1)
         savol = [a.args[1] for a in s.bot.send_message.call_args_list if a.args[0] == -55]
         assert len(savol) == 1 and "Янги филиал" in savol[0] and len(guruh(s)) == n
+        await s.l.xabar(fw(matn="ц1 ни ертага ерталабга килсак боладими"), s.c)
+        assert "yetkazish haqida yozdi: ц1 ни ертага" in [a.args[1] for a in s.bot.send_message.call_args_list if a.args[0] == -55][-1]
         # Matnli ro'yxat filiallarga bo'linadi, hamkorning o'z zakazi avvalgidek
         t = s.l.d["kartalar"][str(MIJOZ)]["tarmoq"]
         assert [(a["nomi"], b) for a, b in s.l.tarmoq_matni(t, "Донар мясо\n\nЦ6 - 50кг\nЮнусобод - 40кг")] == [("Tarmoq-2", "Донар мясо - 50кг"), ("Tarmoq-3", "Донар мясо - 40кг")]
