@@ -895,7 +895,7 @@ def test_matnga_bazida_ovoz_va_lokatsiya_sorash(s):
 
 def test_chek_xarajat_guruhiga_tushadi(s):
     async def f():
-        s.l.xarajat_id = -7
+        s.l.xarajat_id, s.l.xarajat_mavzu = -7, 2
         s.bot.send_photo.return_value = N(message_id=500)
         def rasm(uid):
             p = AsyncMock(); p.file_size, p.mime_type, p.file_id, p.file_unique_id = 10, None, "F" + uid, uid
@@ -904,7 +904,7 @@ def test_chek_xarajat_guruhiga_tushadi(s):
         for uid in ("a", "a"):  # bitta chek ikki marta kelsa ham bir marta tushadi
             s.ai.navbat = [dict(holat="zakaz_emas", javob="Rahmat, chek buxgalteriyaga yuborildi", cheklar=[chek, dict(chek, raqam=5)], zakaz=z(mahsulotlar=[]))]
             await s.l.xabar(m(None, photo=[rasm(uid)]), s.c); await asyncio.sleep(.1)
-        assert s.bot.send_photo.call_count == 1 and s.bot.send_photo.call_args.args == (-7, "Fa")
+        assert s.bot.send_photo.call_count == 1 and s.bot.send_photo.call_args.args == (-7, "Fa") and s.bot.send_photo.call_args.kwargs["message_thread_id"] == 2
         assert s.bot.send_photo.call_args.kwargs["caption"] == "Ali\n💰 2 500 000 so'm · 24.12 14:30"
         q = AsyncMock(); q.message = N(chat=N(id=-7), message_id=500); q.from_user = N(id=6, first_name="Komil")
         n = len(mijoz(s))
@@ -920,7 +920,7 @@ def test_chek_xarajat_guruhiga_tushadi(s):
             s.l.d["sinov_mijoz"] = [MIJOZ] if uid == "d" else []
             s.ai.navbat = [dict(holat="zakaz_emas", javob="", cheklar=[chek], zakaz=z(mahsulotlar=[]))]
             await s.l.xabar(m(None, photo=[rasm(uid)]), s.c); await asyncio.sleep(.1)
-        assert s.bot.send_photo.call_count == 2 and s.bot.send_photo.call_args.args == (ADMIN, "Fd")
+        assert s.bot.send_photo.call_count == 2 and s.bot.send_photo.call_args.args == (ADMIN, "Fd") and s.bot.send_photo.call_args.kwargs["message_thread_id"] is None
     yur(f)
 
 

@@ -457,6 +457,7 @@ class Lichka(Yordamchi, Hisobot):
         self.masul = {tur.strip(): [x.strip().split(":", 1) for x in odamlar.split(",") if ":" in x]
                       for tur, _, odamlar in (q.partition("=") for q in os.environ.get("MUAMMO_MASUL", "").split(";") if "=" in q)}
         self.xarajat_id = int(os.environ.get("XARAJAT_ID") or 0)  # cheklar tushadigan guruh
+        self.xarajat_mavzu = int(os.environ.get("XARAJAT_MAVZU") or 0) or None  # shu guruhning cheklar bo'limi
         # SOTUVCHILAR="123:Ali,456:Vali"
         self.sotuvchilar = dict(x.strip().split(":", 1) for x in os.environ.get("SOTUVCHILAR", "").split(",") if ":" in x)
         self.fayl = os.path.join(papka, "lichka.json")
@@ -1300,7 +1301,8 @@ class Lichka(Yordamchi, Hisobot):
         for chat in dict.fromkeys([self.admin_id if sinov or not self.xarajat_id else self.xarajat_id, self.admin_id]):
             try:
                 yubor = bot.send_photo if asl["tur"] == "photo" else bot.send_document
-                y = await yubor(chat, asl["id"], caption=("🧪 Sinov, guruhga tushmadi\n" if sinov else "") + matn, reply_markup=tugma)
+                y = await yubor(chat, asl["id"], caption=("🧪 Sinov, guruhga tushmadi\n" if sinov else "") + matn, reply_markup=tugma,
+                                message_thread_id=self.xarajat_mavzu if chat == self.xarajat_id else None)
                 break
             except TelegramError:
                 log.exception("Chek ketmadi: %s", chat)
