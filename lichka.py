@@ -221,6 +221,10 @@ Uslub: tajribali, zukko va samimiy sotuv menejeridek. Bu uslub pastdagi qoidalar
 - Zakaz tasdiqlandi, yetkaziladi yoki mahsulot bor deb va'da bermang, chegirma bermang.
 - Narx mijozga qarab farq qiladi. "Mijoz kartasi"da nomi bor mijozga narx aytmang: narxni menejer aytishini yozing.
   Yangi mijozga ro'yxatdagi narxni "taxminan" deb ayting va aniq narxni menejer tasdiqlashini qo'shing. Jami summani hisoblamang.
+- Prays rasmi: mijoz prays, narxlar ro'yxati yoki mahsulot narxini so'rasa va "Prays rasmi: bor" bo'lsa, javob oxiriga aynan [[PRAYS]] deb yozing
+  (rasm o'zi yuboriladi), narxlarni matnda sanab chiqmang. Kartada nomi bor mijozga bu umumiy prays ekanini, unga kelishilgan narx amal qilishini ayting;
+  u faqat prays so'ragan bo'lsa holat zakaz_emas, aynan o'z narxini so'rasa "savol". "Prays rasmi: yoq" bo'lsa prays haqida va'da bermang.
+  Suhbatda "[prays rasmi yuborildi]" bo'lsa, qayta so'ralmaguncha takrorlamang.
 - "Mijoz turi: yangi" bo'lsa va zakaz bersa: iliq kutib oling, zakazi uchun rahmat ayting va shu javobning o'zida telefon raqamini,
   yetkazib berish uchun Telegram lokatsiyasini va do'kon nomini so'rang (aytganini qayta so'ramang).
 - Shikoyatga: uzr so'rang va gapini sotuv bo'limiga yetkazganingizni, menejer bog'lanishini ayting. Sabab yoki va'da aytmang.
@@ -466,6 +470,7 @@ class Lichka(Yordamchi, Hisobot):
         # SOTUVCHILAR="123:Ali,456:Vali"
         self.sotuvchilar = dict(x.strip().split(":", 1) for x in os.environ.get("SOTUVCHILAR", "").split(",") if ":" in x)
         self.fayl = os.path.join(papka, "lichka.json")
+        self.prays = os.path.join(papka, "prays.jpg")  # narx so'raganga yuboriladigan rasm
         self.vazifa, self.qulf, self.ulanish, self.rasm, self.asl_fayl = {}, {}, {}, {}, {}
         self.d = {"egalar": [], "chatlar": {}, "yangilik": "", "guruhlar": {}}
         if os.path.exists(self.fayl):
@@ -552,7 +557,7 @@ class Lichka(Yordamchi, Hisobot):
             self.tahrirda.add(x)
             x.add_done_callback(self.tahrirda.discard)
         elif u.message and u.message.chat.id == self.admin_id and (
-                await self.filial(u.message, c.bot) or await self.organ(u.message)):
+                await self.prays_ol(u.message) or await self.filial(u.message, c.bot) or await self.organ(u.message)):
             pass
         elif u.my_chat_member:
             await self.guruhga_qoshildi(u.my_chat_member, c.bot)
@@ -910,7 +915,7 @@ class Lichka(Yordamchi, Hisobot):
         if hamkor:
             turi = "doimiy"
         savol = (f"Mijoz turi: {turi}\nOvozli javob: {'kerak' if self.ovoz_kerakmi(ch) else 'kerak emas'}\n"
-                 + (f"So'ralsin: {kerak}\n" if kerak and turi == "doimiy" else "") + f"Rekvizit: {'bor' if self.d['rekvizit'] else 'yoq'}\nHozir: {hozir():%Y-%m-%d %H:%M}"
+                 + (f"So'ralsin: {kerak}\n" if kerak and turi == "doimiy" else "") + f"Rekvizit: {'bor' if self.d['rekvizit'] else 'yoq'}\nPrays rasmi: {'bor' if self.prays_mumkin(ch) else 'yoq'}\nHozir: {hozir():%Y-%m-%d %H:%M}"
                  + (f"\nKun aytilmasa: {ertangi_kun(hozir())} (soatsiz)" if hamkor else f"\nKun aytilmasa: {odatiy_kun(hozir())}" if turi == "doimiy" and not (ch.get("karta") or {}).get("odatiy_vaqt") else "") +
                  f"\nHozirgi e'lon: {self.d.get('yangilik') or 'yoq'}\nJoriy zakaz: "
                  f"{json.dumps(joriy, ensure_ascii=False) if joriy else 'yoq'}\nOldingi zakaz: "
@@ -1759,20 +1764,45 @@ class Lichka(Yordamchi, Hisobot):
             return False
         return True
 
+    def prays_mumkin(self, ch):
+        """Narxi yozilmaydigan mijozlarga (tarmoqlar) va guruhlarga umumiy prays yuborilmaydi."""
+        return os.path.exists(self.prays) and not ch.get("guruh") and not (ch.get("karta") or {}).get("narxsiz")
+
+    async def prays_ol(self, m):
+        """Admin botga "prays" deb yozilgan rasm yuborsa, mijozlarga endi shu rasm ketadi."""
+        if not m.photo or sodda(m.caption or "") != "prays":
+            return False
+        rasm = bytes(await (await m.photo[-1].get_file()).download_as_bytearray())
+        with open(self.prays + ".yangi", "wb") as f:
+            f.write(rasm)
+        os.replace(self.prays + ".yangi", self.prays)
+        await m.reply_text("✅ Yangi prays saqlandi. Narx so'raganlarga endi shu rasm ketadi.\nZakaz summasi eski ro'yxatda hisoblanadi, narx o'zgargan bo'lsa menga ayting.")
+        return True
+
     async def javob(self, ch, matn, bot, kuzatsin=True, ovoz="", ruxsatli=False):
         if (ch.get("karta") or {}).get("faqat_zakaz"):
             return False  # hamkorning ichki yozishmasiga bot aralashmaydi
         if ch.get("guruh") and not self.d.get("guruh_javob") and not ruxsatli:
             return False  # mijozlar guruhida bot jim, faqat zakazni oladi
         savol = self.oxirgi_matn(ch)
+        prays = "[[PRAYS]]" in matn and self.prays_mumkin(ch)
+        if "[[PRAYS]]" in matn:
+            matn = matn.replace("[[PRAYS]]", "").strip() or "Umumiy praysimiz shu rasmda."
+        ovoz = ovoz.replace("[[PRAYS]]", "")
+        joy = {"business_connection_id": ch["conn"], "message_thread_id": ch.get("mavzu")}
         try:
             ovozli = await self.ovozli_yubor(ch, matn, ovoz, bot)
-            if not ovozli:
-                await bot.send_message(ch["chat_id"], self.rekvizitli(matn), business_connection_id=ch["conn"],
-                                       message_thread_id=ch.get("mavzu"))
+            if prays:
+                izoh = "" if ovozli else self.rekvizitli(matn)
+                with open(self.prays, "rb") as f:
+                    rasm = f.read()
+                await bot.send_photo(ch["chat_id"], rasm, caption=izoh if len(izoh) <= 1000 else None, **joy)
+            if not ovozli and not (prays and len(izoh) <= 1000):
+                await bot.send_message(ch["chat_id"], self.rekvizitli(matn), **joy)
         except Exception:
             log.exception("Mijozga javob ketmadi")
             return False
+        matn += "\n[prays rasmi yuborildi]" if prays else ""
         ch["matn_javob"] = 0 if ovozli else ch.get("matn_javob", 0) + 1
         if self.soraladi(ch) and re.search(r"lokatsiya|локаци|telefon|raqam|телефон|номер|рақам", matn, re.I):
             ch["sorov"] = {"vaqt": hozir().isoformat(), "soni": (ch.get("sorov") or {}).get("soni", 0) + 1}

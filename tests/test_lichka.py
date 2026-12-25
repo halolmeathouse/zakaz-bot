@@ -931,6 +931,24 @@ def test_chek_xarajat_guruhiga_tushadi(s):
     yur(f)
 
 
+def test_prays_rasmi(s):
+    async def f():
+        async def sora(matn="narxlarni tashlang"):
+            s.ai.navbat = [dict(holat="zakaz_emas", javob="Umumiy prays shu. [[PRAYS]]", zakaz=z(mahsulotlar=[]))]
+            await s.l.xabar(m(matn), s.c); await asyncio.sleep(.1)
+        await sora()  # rasm hali yo'q: belgi mijozga ko'rinmaydi
+        assert "Prays rasmi: yoq" in str(s.ai.sorov[0]) and not s.bot.send_photo.called and "PRAYS" not in mijoz(s)[0].args[1]
+        r = AsyncMock(); r.get_file.return_value.download_as_bytearray.return_value = bytearray(b"rasm")
+        assert not await s.l.prays_ol(N(photo=[r], caption="salom")) and await s.l.prays_ol(N(photo=[r], caption="Prays", reply_text=AsyncMock()))
+        n = len(mijoz(s)); await sora()
+        a = s.bot.send_photo.call_args
+        assert "Prays rasmi: bor" in str(s.ai.sorov[1]) and a.args == (MIJOZ, b"rasm") and a.kwargs["caption"].startswith("Umumiy prays shu.") and len(mijoz(s)) == n
+        assert "[prays rasmi yuborildi]" in str(s.l.d["chatlar"])
+        s.l.d["narxsiz"] = ["=Ali"]; await sora()  # tarmoqlarga prays ketmaydi
+        assert "Prays rasmi: yoq" in str(s.ai.sorov[2]) and s.bot.send_photo.call_count == 1
+    yur(f)
+
+
 def test_rekvizit_faqat_admin_yozgani(s):
     async def f():
         await s.l.rekvizit(buyruq("/rekvizit 1111 2222 Ali"), s.c)
