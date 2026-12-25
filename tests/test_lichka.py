@@ -905,7 +905,14 @@ def test_chek_xarajat_guruhiga_tushadi(s):
             s.ai.navbat = [dict(holat="zakaz_emas", javob="Rahmat, chek buxgalteriyaga yuborildi", cheklar=[chek, dict(chek, raqam=5)], zakaz=z(mahsulotlar=[]))]
             await s.l.xabar(m(None, photo=[rasm(uid)]), s.c); await asyncio.sleep(.1)
         assert s.bot.send_photo.call_count == 1 and s.bot.send_photo.call_args.args == (-7, "Fa") and s.bot.send_photo.call_args.kwargs["message_thread_id"] == 2
-        assert s.bot.send_photo.call_args.kwargs["caption"] == "Ali\n💰 2 500 000 so'm · 24.12 14:30"
+        assert s.bot.send_photo.call_args.kwargs["caption"] == L.KAFESIZ + "\n👤 Ali @ali\n💰 2 500 000 so'm · 24.12 14:30"
+        # kafesini faqat sotuvchi javob qilib yozadi, savol yoki boshqa odamning gapi nom bo'lmaydi
+        s.l.sotuvchilar = {"5": "Bunyod"}
+        for gap, kim in (("Dots kafe", 6), ("kim bu", 5), ("Dots kafe", 5)):
+            assert not s.bot.edit_message_caption.called
+            await s.l.ichki_guruh(ichki(gap, kim=kim, chat=N(id=-7), migrate_to_chat_id=None, reply_to_message=N(message_id=500)), s.c)
+        assert s.bot.edit_message_caption.call_args.kwargs["caption"].startswith("🏪 Dots kafe\n👤 Ali @ali\n💰")
+        assert s.l.d["kartalar"][str(MIJOZ)]["nomi"] == "Dots kafe"
         q = AsyncMock(); q.message = N(chat=N(id=-7), message_id=500); q.from_user = N(id=6, first_name="Komil")
         n = len(mijoz(s))
         s.l.d["cheklar"]["-7:500"]["shubha"] = "natija kutilmoqda"

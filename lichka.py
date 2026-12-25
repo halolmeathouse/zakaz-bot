@@ -440,6 +440,11 @@ def rollari(t):
     return t.get("rollar") or list(ROLLAR)
 
 
+KAFESIZ = "🏪 Kafesi noma'lum (javob qilib nomini yozing)"
+KAFE_EMAS = re.compile(r"(kim|qaysi|qayer|pul|tushdi|tushmadi|ok|xo'?p|ha|yo'?q|rahmat|bo'?ldi)\b", re.I)
+CHEK_TUGMA = InlineKeyboardMarkup([[InlineKeyboardButton("✅ Pul tushdi", callback_data="lchek")]])
+
+
 class Lichka(Yordamchi, Hisobot):
     def __init__(self, guruh_id, admin_id, malumot, model, openai_key, papka=".", ai=None, mavzu_id=None, claude=None):
         self.mavzu_id = mavzu_id
@@ -727,7 +732,8 @@ class Lichka(Yordamchi, Hisobot):
         tur = (hujjat.mime_type or "") if hujjat else ""
         r = foto or (hujjat if tur.startswith("image/") or tur == "application/pdf" and self.claude else None)
         video = getattr(m, "video", None) or getattr(m, "video_note", None)
-        asl = r and {"tur": "photo" if foto else "document", "id": r.file_id, "uid": r.file_unique_id}
+        asl = r and {"tur": "photo" if foto else "document", "id": r.file_id, "uid": r.file_unique_id,
+                     "kim": " ".join(q for q in (m.from_user.full_name, m.from_user.username and "@" + m.from_user.username) if q) if self.d["chatlar"].get(kalit, {}).get("guruh") else ""}
         r = r or (video and video.thumbnail)
         if not r or (r.file_size or 0) > 5_000_000:
             return
@@ -1293,15 +1299,17 @@ class Lichka(Yordamchi, Hisobot):
         """Mijoz chekini kimdan ekani bilan xarajat guruhiga tashlaydi. Chek pul tushganini isbotlamaydi, buni odam tugma bilan tasdiqlaydi."""
         if asl["uid"] in self.d["korilgan_chek"]:
             return
-        nomi = (ch.get("karta") or {}).get("nomi") or (ch.get("zakaz") or {}).get("mijoz") or ch["ism"]
+        kafe = (ch.get("karta") or {}).get("nomi") or (ch.get("zakaz") or {}).get("mijoz") or ""
+        if sodda(kafe) == sodda(ch["ism"]) and not ch.get("guruh"):
+            kafe = ""  # Telegramdagi ism kafe nomi emas
+        kim = asl.get("kim") or " ".join(q for q in (ch["ism"], "@" + ch["username"] if ch.get("username") else (ch.get("karta") or {}).get("telefon")) if q)
         qator = " · ".join(q for q in (f"{x['summa']:,} so'm".replace(",", " ") if x["summa"] else "", x["sana"].strip()) if q)
-        matn = "\n".join(q for q in (nomi, qator and "💰 " + qator, x["izoh"].strip() and "⚠️ " + x["izoh"].strip()) if q)[:1000]
+        matn = "\n".join(q for q in (f"🏪 {kafe}" if kafe else KAFESIZ, "👤 " + kim, qator and "💰 " + qator, x["izoh"].strip() and "⚠️ " + x["izoh"].strip()) if q)[:1000]
         sinov = ch["chat_id"] in self.d["sinov_mijoz"]
-        tugma = InlineKeyboardMarkup([[InlineKeyboardButton("✅ Pul tushdi", callback_data="lchek")]])
         for chat in dict.fromkeys([self.admin_id if sinov or not self.xarajat_id else self.xarajat_id, self.admin_id]):
             try:
                 yubor = bot.send_photo if asl["tur"] == "photo" else bot.send_document
-                y = await yubor(chat, asl["id"], caption=("🧪 Sinov, guruhga tushmadi\n" if sinov else "") + matn, reply_markup=tugma,
+                y = await yubor(chat, asl["id"], caption=("🧪 Sinov, guruhga tushmadi\n" if sinov else "") + matn, reply_markup=CHEK_TUGMA,
                                 message_thread_id=self.xarajat_mavzu if chat == self.xarajat_id else None)
                 break
             except TelegramError:
@@ -1312,6 +1320,29 @@ class Lichka(Yordamchi, Hisobot):
         self.d["cheklar"][f"{chat}:{y.message_id}"] = {"kalit": kalit, "matn": matn, "shubha": x["izoh"].strip()}
         for k in list(self.d["cheklar"])[:-1000]:
             del self.d["cheklar"][k]
+        self.saqla()
+
+    async def chek_kafesi(self, m, bot):
+        """Kafesi noma'lum chekka sotuvchi javob qilib nomini yozsa, chekka yoziladi va mijoz kartasida qoladi."""
+        j, nomi = getattr(m, "reply_to_message", None), " ".join((m.text or "").split())
+        x = j and self.d["cheklar"].get(f"{m.chat.id}:{j.message_id}")
+        if not x or KAFESIZ not in x["matn"] or not m.from_user or not (self.buyuradimi(m.from_user.id) or m.from_user.id in self.d["egalar"]):
+            return
+        if not 2 < len(nomi) <= 40 or "?" in nomi or KAFE_EMAS.match(nomi):
+            return
+        uid = x["kalit"].split(":")[1]
+        for k in [self.d.setdefault("kartalar", {}).setdefault(uid, {}), *(ch.setdefault("karta", {}) for k, ch in self.d["chatlar"].items() if k.split(":")[1] == uid)]:
+            k["nomi"] = nomi
+        for joy, y in self.d["cheklar"].items():  # shu mijozning oldingi nomsiz cheklari ham
+            if y["kalit"] == x["kalit"] and KAFESIZ in y["matn"]:
+                y["matn"] = y["matn"].replace(KAFESIZ, f"🏪 {nomi}")
+                chat, xabar = map(int, joy.split(":"))
+                tushdi = y.get("tushdi")
+                try:
+                    await bot.edit_message_caption(chat_id=chat, message_id=xabar, caption=y["matn"] + (f"\n✅ Pul tushdi ({tushdi})" if tushdi else ""),
+                                                   reply_markup=None if tushdi else CHEK_TUGMA)
+                except TelegramError:
+                    log.exception("Chek yangilanmadi")
         self.saqla()
 
     async def chek_tushdi(self, u, c):
@@ -1357,6 +1388,8 @@ class Lichka(Yordamchi, Hisobot):
             if f:
                 self.d["korilgan_chek"] = (self.d["korilgan_chek"] + [f.file_unique_id])[-1000:]
                 self.saqla()
+            else:
+                await self.chek_kafesi(m, c.bot)
             return
         if not m.from_user or m.from_user.is_bot:
             return
