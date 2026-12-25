@@ -1794,9 +1794,13 @@ class Lichka(Yordamchi, Hisobot):
             ovozli = await self.ovozli_yubor(ch, matn, ovoz, bot)
             if prays:
                 izoh = "" if ovozli else self.rekvizitli(matn)
-                with open(self.prays, "rb") as f:
-                    rasm = f.read()
-                await bot.send_photo(ch["chat_id"], rasm, caption=izoh if len(izoh) <= 1000 else None, **joy)
+                try:
+                    with open(self.prays, "rb") as f:
+                        rasm = f.read()
+                    await bot.send_photo(ch["chat_id"], rasm, caption=izoh if len(izoh) <= 1000 else None, **joy)
+                except (OSError, BadRequest):  # masalan, mijoz rasmni taqiqlagan: javob matn bo'lib ketadi
+                    log.exception("Prays rasmi ketmadi")
+                    prays = False
             if not ovozli and not (prays and len(izoh) <= 1000):
                 await bot.send_message(ch["chat_id"], self.rekvizitli(matn), **joy)
         except Exception:
