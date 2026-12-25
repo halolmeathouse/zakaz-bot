@@ -390,7 +390,7 @@ def test_imzo_kuzatuv_va_orgatish(s):
     async def f():
         s.ai.navbat = [dict(holat="zakaz_emas", javob="Narxi 80 ming", zakaz=z()), dict(holat="zakaz_emas", javob="Салом, қанча керак?", zakaz=z())]
         await s.l.xabar(m("narxi qancha"), s.c); await asyncio.sleep(.1)
-        assert mijoz(s)[0].args[1].startswith("Narxi 80 ming") and mijoz(s)[0].args[1].endswith("🤖 Meat House sotuv bo'limi")
+        assert mijoz(s)[0].args[1].startswith("Assalomu alaykum! Yaxshimisiz?\n\nNarxi 80 ming") and mijoz(s)[0].args[1].endswith("🤖 Meat House sotuv bo'limi")
         k = [a for a in s.bot.send_message.call_args_list if a.args[0] == ADMIN]
         assert "narxi qancha" in k[0].args[1] and "Narxi 80 ming" in k[0].args[1]
         mid = int(next(iter(s.l.d["kuzatuv"])))
@@ -1682,4 +1682,22 @@ def test_tarmoq_zakazlariga_bitta_javob(s, monkeypatch):
         await s.l.davom(N(bot=s.bot)); await asyncio.sleep(.3); assert len(mijoz(s)) == 1
         s.l.d["chatlar"][KALIT + "-" + L.sodda("Tarmoq-1 Ц1")]["aytilmagan"] = True
         await s.l.davom(N(bot=s.bot)); await asyncio.sleep(.35); assert len(mijoz(s)) == 2
+    yur(f)
+
+
+def test_kuniga_bitta_salom(s):
+    async def f():
+        s.ai.navbat = [dict(holat="zakaz_emas", javob="Rahmat sizga", zakaz=z()), dict(holat="zakaz_emas", javob="Assalomu alaykum! Marhamat", zakaz=z())]
+        await s.l.xabar(m("Assalomu alaykum"), s.c); await asyncio.sleep(.1)
+        await s.l.xabar(m("yaxshi"), s.c); await asyncio.sleep(.1)
+        q = [a.args[1] for a in mijoz(s)]
+        assert q[0].startswith("Va alaykum assalom! Yaxshimisiz?\n\nRahmat sizga") and q[1].startswith("Marhamat") and all("🤖" in x for x in q)
+        assert "Salom: kerak" in str(s.ai.sorov[0]) and "Salom: berilgan" in str(s.ai.sorov[1])
+        # Ertasi kuni yana bitta
+        ch = s.l.d["chatlar"][KALIT]
+        for x in ch["tarix"]:
+            x["vaqt"] = "2020" + x["vaqt"][4:]
+        assert s.l.salomli(ch, "✅ Zakazingiz tasdiqlandi.").startswith("Assalomu alaykum! Yaxshimisiz?\n\n✅")
+        assert s.l.salomli(ch, "Assalomu alaykum! Zakazingiz qabul qilindi ✅").count("alaykum") == 1 and s.l.salomli(ch, "Assalomu alaykum, Ali aka! Bor") == "Assalomu alaykum, Ali aka! Bor"
+        assert s.l.salomli(ch, "Ваш заказ принят").startswith("Здравствуйте!")
     yur(f)

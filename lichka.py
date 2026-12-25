@@ -233,6 +233,8 @@ Uslub: tajribali, zukko va samimiy sotuv menejeridek. Bu uslub pastdagi qoidalar
 - "[ovozli xabar, bot eshita olmadi]" bo'lsa: ovozni menejer eshitishini, yangi mijozdan zakaz bo'lsa yozib yuborishini ham so'rang. Doimiy mijozda holat "savol".
 - Mijoz odam yoki menejer bilan gaplashmoqchi bo'lsa: menejerga yetkazganingizni, u shu yerda javob yozishini ayting.
 - Gapini sotuv bo'limiga yetkazdim deb faqat zakaz, "shikoyat" va "savol" holatida yozing, boshqasida bu yolg'on bo'ladi.
+- "Salom: kerak" (bugungi birinchi xabarimiz): javobni salom bilan boshlang va hol-ahvol so'rang. Mijoz salom bergan bo'lsa "Va alaykum assalom! Yaxshimisiz?", bermagan bo'lsa "Assalomu alaykum! Yaxshimisiz?",
+  keyin darrov ishga o'ting. "ovozli_javob"da ham shunday. "Salom: berilgan" bo'lsa qayta salomlashmang va hol so'ramang, to'g'ridan-to'g'ri javob bering.
 - Har bir mijozga javob bering, salom va rahmatga ham bir gap bilan. Faqat "ok", "xo'p", emoji kabi suhbatni yopadigan xabarga BO'SH qator qaytaring.
 - To'lov: mijoz qayerga to'lashni so'rasa yoki to'lamoqchi bo'lsa, "Rekvizit: bor" bo'lganda javobda aynan [[REKVIZIT]] deb yozing (o'rniga rekvizit o'zi qo'yiladi)
   va to'lagach chekini shu yerga yuborishini so'rang. "Rekvizit: yoq" bo'lsa holat "savol", rekvizitni menejer yuborishini ayting.
@@ -1064,7 +1066,7 @@ class Lichka(Yordamchi, Hisobot, Qolda):
         hamkor = (ch.get("karta") or {}).get("faqat_zakaz")
         if hamkor:
             turi = "doimiy"
-        savol = (f"Mijoz turi: {turi}\nOvozli javob: {'kerak' if self.ovoz_kerakmi(ch) else 'kerak emas'}\n"
+        savol = (f"Mijoz turi: {turi}\nSalom: {'kerak' if self.salom_kerakmi(ch) else 'berilgan'}\nOvozli javob: {'kerak' if self.ovoz_kerakmi(ch) else 'kerak emas'}\n"
                  + (f"So'ralsin: {kerak}\n" if kerak and turi == "doimiy" else "") + f"Rekvizit: {'bor' if self.d['rekvizit'] else 'yoq'}\nPrays rasmi: {'bor' if self.prays_mumkin(ch) else 'yoq'}\nHozir: {hozir():%Y-%m-%d %H:%M}"
                  + (f"\nKun aytilmasa: {ertangi_kun(hozir())} (soatsiz)" if hamkor else f"\nKun aytilmasa: {odatiy_kun(hozir())}" if turi == "doimiy" and not (ch.get("karta") or {}).get("odatiy_vaqt") else "") +
                  f"\nHozirgi e'lon: {self.d.get('yangilik') or 'yoq'}\nJoriy zakaz: "
@@ -1992,11 +1994,33 @@ class Lichka(Yordamchi, Hisobot, Qolda):
         await m.reply_text("✅ Yangi prays saqlandi. Narx so'raganlarga endi shu rasm ketadi.\nZakaz summasi eski ro'yxatda hisoblanadi, narx o'zgargan bo'lsa menga ayting.")
         return True
 
-    async def javob(self, ch, matn, bot, kuzatsin=True, ovoz="", ruxsatli=False, hamkorga=False):
+    def salom_kerakmi(self, ch):
+        """Kuniga bitta salom: bugun shu chatda bizdan hali xabar ketmagan bo'lsa."""
+        bugun = hozir().date().isoformat()
+        return not any(t["kim"] != "mijoz" and t["vaqt"][:10] == bugun for x in self.d["chatlar"].values()
+                       if x is ch or x.get("chat_id") == ch.get("chat_id") and x.get("mavzu") == ch.get("mavzu") for t in x["tarix"][-40:])
+
+    def salomli(self, ch, matn):
+        """Tayyor gaplar AI siz ketadi, AI ham adashishi mumkin: kunning birinchi xabari salom bilan, keyingilari salomsiz."""
+        if not self.salom_kerakmi(ch):
+            return re.sub(r"^(Assalomu alaykum|Здравствуйте)! (?=\S)", "", matn)
+        matn = re.sub(r"^(Assalomu alaykum|Здравствуйте)! (?=(Zakazingiz|Xabaringizni|Ваш))", "", matn)
+        if re.search(r"assalom|алайкум|салом|здравств|добр(ый|ое) ", matn[:120], re.I):
+            return matn
+        berdi = any(t["kim"] == "mijoz" and t["vaqt"][:10] == hozir().date().isoformat() and re.search(r"assalom|ассалом|салом але", t["matn"], re.I) for t in ch["tarix"])
+        if ruschami(matn):
+            return "Здравствуйте! Как ваши дела?\n\n" + matn
+        if re.search("[а-я]", matn, re.I) and len(re.findall("[а-яўқғҳ]", matn, re.I)) > len(re.findall("[a-z]", matn, re.I)):
+            return ("Ва алайкум ассалом! Яхшимисиз?" if berdi else "Ассалому алайкум! Яхшимисиз?") + "\n\n" + matn
+        return ("Va alaykum assalom! Yaxshimisiz?" if berdi else "Assalomu alaykum! Yaxshimisiz?") + "\n\n" + matn
+
+    async def javob(self, ch, matn, bot, kuzatsin=True, ovoz="", ruxsatli=False, hamkorga=False, aynan=False):
         if (ch.get("karta") or {}).get("faqat_zakaz") and not hamkorga:
             return False  # hamkorning ichki yozishmasiga bot aralashmaydi
         if ch.get("guruh") and not self.d.get("guruh_javob") and not ruxsatli:
             return False  # mijozlar guruhida bot jim, faqat zakazni oladi
+        if not aynan:
+            matn = self.salomli(ch, matn)
         savol = self.oxirgi_matn(ch)
         prays = "[[PRAYS]]" in matn and self.prays_mumkin(ch)
         if "[[PRAYS]]" in matn:
