@@ -18,9 +18,8 @@ SOAT = 11  # hisobot shu soatda chiqadi
 OYNA = 90  # olish oralig'i shuncha kunlik xaridlardan hisoblanadi
 KAM = 3  # kamida shuncha kun xarid qilgan mijozning oralig'i bor deb olinadi
 YOQOLGAN = 30  # muddati shuncha kundan ko'p o'tganlar faqat dushanba kuni eslatiladi
-KATTA = 1_000_000  # bundan kichik qarzlar jamlab yoziladi
-QISQA = 5  # guruhga har bo'limdan shuncha qator chiqadi, qolgani "To'liq ro'yxat" tugmasida
-QARZ_QISQA = 3
+QISQA = 5  # guruhga har bo'limdan shuncha qator chiqadi, qolgani tugmada
+TOP = 20  # rahbar xohishi: faqat sotuv bo'limi va dillerlarning eng katta qarzlari
 OYLAR = "yanvar fevral mart aprel may iyun iyul avgust sentabr oktabr noyabr dekabr".split()
 
 son = lambda x: f"{round(x):,}".replace(",", " ")
@@ -84,19 +83,16 @@ def eslatma(sotuvlar, qarzlar, bugun, qisqa=False):
     return "\n\n".join(y) or "🔔 Bugun va ertaga olishi kerak bo'lgan yoki kechikkan mijoz yo'q"
 
 
-def qarzdorlar(mijozlar, sotuvlar, bugun, qisqa=False):
-    """Sotuv bo'limi qarzdorlari alohida, har biri shu oyda olgan va olmaganlarga bo'linadi."""
+def qarzdorlar(mijozlar, sotuvlar, bugun):
+    """Sotuv bo'limi va dillerlarning eng katta 20 ta qarzi, shu oyda olgan va olmaganlarga bo'lingan."""
     faol = {x[1] for x in sotuvlar if x[0][:7] == f"{bugun:%Y-%m}" and x[3] > 0}
-    hammasi = sorted((x for x in mijozlar if x["qarz"] > 0 and x["tur"] in TURLAR), key=lambda x: -x["qarz"])
+    top = sorted((x for x in mijozlar if x["qarz"] > 0 and x["tur"] in (SB, DILLER)), key=lambda x: -x["qarz"])[:TOP]
     jami = lambda q: son(sum(x["qarz"] for x in q))
-    q = [f"💰 QARZDORLAR: {len(hammasi)} ta, jami {jami(hammasi)} so'm"]
-    for nom, turlar in (("🏬 SOTUV BO'LIMI", (SB,)), ("🛒 XARIDOR VA DILLERLAR", (XARIDOR, DILLER))):
-        for holat, f in (("shu oyda olib turganlar", True), ("bu oyda olmaganlar", False)):
-            y = [x for x in hammasi if x["tur"] in turlar and (x["nomi"] in faol) == f]
-            if y:
-                kichik = y[QARZ_QISQA:] if qisqa else [x for x in y if x["qarz"] < KATTA]
-                q.append(f"{nom}, {holat}: {len(y)} ta, {jami(y)}\n" + "\n".join([f"• {x['nomi']}: {son(x['qarz'])}" for x in y[:len(y) - len(kichik)]]
-                         + ([f"va yana {len(kichik)} ta{'' if qisqa else ' 1 mln dan kam qarz'}: {jami(kichik)}"] if kichik else [])))
+    q = [f"💰 ENG KATTA {len(top)} TA QARZ (sotuv bo'limi va dillerlar): {jami(top)} so'm"]
+    for sarlavha, f in (("✅ Shu oyda olib turganlar", True), ("💤 Bu oyda olmaganlar", False)):
+        y = [x for x in top if (x["nomi"] in faol) == f]
+        if y:
+            q.append(f"{sarlavha}: {jami(y)}\n" + "\n".join(f"{i}. {x['nomi']}{' (diller)' if x['tur'] == DILLER else ''}: {son(x['qarz'])}" for i, x in enumerate(y, 1)))
     return "\n\n".join(q)
 
 
@@ -129,7 +125,7 @@ class Hisobot:
             return savdo(s["sotuvlar"], (olingan - timedelta(days=1)).isoformat(), qisqa)
         if tur == "eslatma":
             return eslatma(s["sotuvlar"], {x["nomi"]: x["qarz"] for x in q["mijozlar"]}, olingan, qisqa)
-        return qarzdorlar(q["mijozlar"], s["sotuvlar"], olingan, qisqa)
+        return qarzdorlar(q["mijozlar"], s["sotuvlar"], olingan)
 
     def savdo_sorovi(self, dan, gacha, nom):
         """Guruhdagi savolga: davr va mijoz bo'yicha sotuv, turlar va eng katta mijozlar bilan."""
@@ -165,7 +161,7 @@ class Hisobot:
                 await bot.send_message(self.admin_id, "📊 Kunlik hisobot kutib turibdi: ERP bugun hali yangilanmadi. Mac va Chrome'ni ochib qo'ying")
             return
         matn = "\n\n".join(self.hisobot_matni(tur, qisqa=True) for tur in ("savdo", "eslatma", "qarz"))
-        tugma = InlineKeyboardMarkup([[InlineKeyboardButton("📋 Eslatmalar to'liq", callback_data="lhis:eslatma"), InlineKeyboardButton("📋 Qarzlar to'liq", callback_data="lhis:qarz")]])
+        tugma = InlineKeyboardMarkup([[InlineKeyboardButton("📋 Eslatmalar to'liq", callback_data="lhis:eslatma")]])
         holat["kun"] = kun  # avval belgilanadi: yarmida xato bo'lsa, guruhga qayta-qayta tushmasin
         self.saqla()
         qismlar = bolaklar(matn)
@@ -174,7 +170,7 @@ class Hisobot:
             self.ichki_yoz(y.message_id, "bot", x)
 
     async def hisobot_toliq(self, u, c):
-        """"To'liq ro'yxat" tugmasi: AI'siz, hisobot xabariga javob qilib tashlaydi."""
+        """"Eslatmalar to'liq" tugmasi: AI'siz, hisobot xabariga javob qilib tashlaydi."""
         q = u.callback_query
         if not self.buyuradimi(q.from_user.id):
             return await q.answer("Buni sotuv menejerlari ko'radi", show_alert=True)

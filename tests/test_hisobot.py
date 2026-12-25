@@ -30,12 +30,12 @@ def test_eslatma_oraliq():
     assert "1 OYDAN KO'P" in dushanba and "Yoq" in dushanba
 
 
-def test_qarzdorlar_bolinadi():
-    mij = [dict(nomi=n, tur=t, qarz=q) for n, t, q in (("A", H.SB, 5_000_000), ("B", H.SB, 2_000_000), ("Mayda", H.SB, 10), ("X", H.XARIDOR, 9_000_000), ("Ishchi", "Xodim", 9), ("Yopgan", H.SB, 0))]
-    m = H.qarzdorlar(mij, kunlar("A", 3) + kunlar("B", 40) + kunlar("X", 1, tur=H.XARIDOR), BUGUN)
-    bosh, faol, emas, xar = m.split("\n\n")
-    assert "4 ta, jami 16 000 010" in bosh and "olib turganlar: 1 ta" in faol and "• A: 5 000 000" in faol
-    assert "olmaganlar: 2 ta" in emas and "• B" in emas and "yana 1 ta" in emas and "• X" in xar and "Ishchi" not in m
+def test_qarzdorlar_top_20_bolinadi():
+    mij = [dict(nomi=n, tur=t, qarz=q) for n, t, q in (("A", H.SB, 5_000_000), ("B", H.SB, 2_000_000), ("D", H.DILLER, 3_000_000), ("X", H.XARIDOR, 9_000_000), ("Yopgan", H.SB, 0))]
+    bosh, faol, emas = H.qarzdorlar(mij, kunlar("A", 3) + kunlar("B", 40) + kunlar("D", 1, tur=H.DILLER), BUGUN).split("\n\n")
+    assert "10 000 000" in bosh and "1. A: 5 000 000\n2. D (diller): 3 000 000" in faol and "1. B: 2 000 000" in emas
+    m = H.qarzdorlar([dict(nomi=f"M{i}", tur=H.SB, qarz=i + 1) for i in range(30)], [], BUGUN)
+    assert "20. M10: 11" in m and "M9:" not in m
 
 
 def test_uzun_matn_qator_oxiridan_bolinadi():
@@ -56,13 +56,13 @@ def test_kuniga_bir_marta_va_faqat_yangi_malumot(s):
         vaqt = datetime(2026, 12, 25, 11, 0); await s.l.hisobot_tashla(s.bot); assert not admin()  # ERP ulanmagan server
         yoz("25.12.2026"); vaqt = datetime(2026, 12, 25, 10, 59); await s.l.hisobot_tashla(s.bot); assert not guruhga()
         vaqt = datetime(2026, 12, 25, 11, 0); await s.l.hisobot_tashla(s.bot); await s.l.hisobot_tashla(s.bot)
-        assert len(guruhga()) == 1 and "KECHAGI SAVDO, 24.12.2026" in guruhga()[0] and "QARZDORLAR" in guruhga()[0]
+        assert len(guruhga()) == 1 and "KECHAGI SAVDO, 24.12.2026" in guruhga()[0] and "ENG KATTA" in guruhga()[0]
         vaqt = datetime(2026, 12, 26, 11, 0); await s.l.hisobot_tashla(s.bot); await s.l.hisobot_tashla(s.bot)
         assert len(guruhga()) == 1 and len(admin()) == 1  # eski ma'lumot guruhga chiqmaydi, rahbar bir marta ogohlantiriladi
         yoz("26.12.2026"); await s.l.hisobot_tashla(s.bot); assert len(guruhga()) == 2
-        q = AsyncMock(); q.data, q.message, q.from_user = "lhis:qarz", N(chat=N(id=-8), message_id=5), N(id=77)
+        q = AsyncMock(); q.data, q.message, q.from_user = "lhis:eslatma", N(chat=N(id=-8), message_id=5), N(id=77)
         await s.l.hisobot_toliq(N(callback_query=q), s.c); assert len(guruhga()) == 2  # begona odam
-        q.from_user = N(id=ADMIN); await s.l.hisobot_toliq(N(callback_query=q), s.c); assert len(guruhga()) == 3 and guruhga()[2].startswith("💰")
+        q.from_user = N(id=ADMIN); await s.l.hisobot_toliq(N(callback_query=q), s.c); assert len(guruhga()) == 3 and guruhga()[2].startswith(("🔔", "📅", "⚠️"))
         j = s.l.savdo_sorovi("2026-12-01", "2026-12-31", "a"); assert "3 ta sotuv, jami 3 000" in j and "har 7 kunda" in j
     yur(f)
 
@@ -71,8 +71,6 @@ def test_qisqa_hisobot():
     q = [x for i in range(9) for x in kunlar(f"M{i}", 10, 15, 20)]
     m = H.eslatma(q, {"M7": 5000}, BUGUN, qisqa=True)
     assert "9 ta\n• M7: 5 kun kechikdi, qarzi 5 000" in m and m.count("•") == 5 and "va yana 4 ta" in m
-    m = H.qarzdorlar([dict(nomi=f"M{i}", tur=H.SB, qarz=i + 1) for i in range(9)], q, BUGUN, qisqa=True)
-    assert m.count("•") == 3 and "• M8: 9" in m and "va yana 6 ta: 21" in m
     m = H.eslatma(kunlar("E", 6, 13, 20) + kunlar("B", 7, 14, 21) + kunlar("K", 0, 1, 2), {}, BUGUN, qisqa=True)
     assert m == "🔔 Ertaga olishi kerak: E\n📅 Bugun olishi kerak: B\n🔁 Har kuni oladiganlar: 1 ta"
     assert "🏬 Sotuv bo'limi: 1 000 | oy 2 000" in H.savdo(kunlar("A", 1, 2), "2026-12-24", qisqa=True)

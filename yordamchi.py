@@ -48,7 +48,7 @@ ASBOBLAR = [
     asbob("guruh_yozuvlari", "Menejerlar sotuv guruhiga qo'lda yozgan oxirgi 60 ta xabar (zakazlar va gaplar)."),
     asbob("qarz", "ERP dagi qarz, avans, jami sotuv va to'lov (kuniga bir marta yangilanadi, vaqti ko'rsatiladi). nom bo'sh bo'lsa, eng katta qarzdorlar va jami.", nom=(str, "mijoz nomining bir qismi")),
     asbob("savdo", "ERP dagi sotuv: davr bo'yicha jami, turlar va mijozlar. nom berilsa, shu mijozning sotuvlari va odatdagi olish oralig'i ham.", ["dan", "gacha"], dan=(str, "2026-12-01"), gacha=(str, "2026-12-25"), nom=(str, "mijoz nomining bir qismi")),
-    asbob("hisobot", "Tayyor kunlik hisobot matni: savdo (kechagi), eslatma (kim qachon olishi kerak), qarz (qarzdorlar bo'lib).", ["tur"], tur=(str, "savdo, eslatma yoki qarz")),
+    asbob("hisobot", "Tayyor kunlik hisobot matni: savdo (kechagi), eslatma (kim qachon olishi kerak), qarz (sotuv bo'limi va dillerlarning eng katta 20 ta qarzi).", ["tur"], tur=(str, "savdo, eslatma yoki qarz")),
     asbob("narxlar", "Mijozning kelishilgan narxlari. nom bo'sh bo'lsa, umumiy narxlar ham.", nom=(str, "mijoz nomining bir qismi")),
     asbob("mijozga_yoz", "Bir yoki bir nechta mijozga bir xil xabar tayyorlaydi. Guruhda odam tugmani bosgandan keyin ketadi.", ["mijozlar", "matn"], mijozlar=(list, "mijoz id lari"), matn=(str, "tayyor xabar")),
     asbob("zakaz_yangi", "Mijoz uchun yangi zakazni sotuv guruhiga tashlaydi.", ["mijoz", "matn"], mijoz=MIJOZ, matn=(str, "zakaz, aytilganidek")),
