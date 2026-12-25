@@ -426,6 +426,7 @@ def test_hamkor_lichkasidan_faqat_zakaz_olinadi(s):
         matn = s.ai.sorov[1]["messages"][1]["content"][-1]["text"]
         assert "DIQQAT: bu odam hamkor" in matn and "(soatsiz)" in matn and "So'ralsin" not in matn
         await s.l.xabar(m("yana maxfiy"), s.c); await asyncio.sleep(.1)
+        assert s.l.d["chatlar"][KALIT]["asl"] == "Tovuq 250 kg"
         assert "maxfiy" not in str(s.bot.send_message.call_args_list) and "AI javob bermadi" in str(guruh(s)[-1]) and not mijoz(s)
     yur(f)
     shanba = L.datetime(2026, 12, 26, 18)

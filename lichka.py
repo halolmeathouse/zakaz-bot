@@ -1244,7 +1244,7 @@ class Lichka(Yordamchi, Hisobot):
         elif n["javob"].strip() and not aralashmasin and not menejer_shu_yerda and not ch["kutmoqda"] and not ch.get("jim"):
             await self.javob(ch, n["javob"].strip(), bot, ovoz=n.get("ovozli_javob", "").strip())
 
-        if ch.get("guruh"):
+        if ch.get("guruh") or (ch.get("karta") or {}).get("faqat_zakaz"):
             ch["ishlangan"] = oxirgi  # bot guruhda jim bo'lsa ham, eski xabarlar keyingi zakazga qo'shilib qolmasin
             self.saqla()
 
