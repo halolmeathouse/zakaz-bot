@@ -1203,18 +1203,68 @@ def test_muammoli_zakazda_menejerlar_belgilanadi(s):
         toza, noaniq = z(), z(mahsulotlar=[{"nomi": "", "miqdor": "10 ta"}], izoh="nima 10 ta")
         s.ai.navbat = [dict(holat="yangi_zakaz", javob="Rahmat", zakaz=toza), dict(holat="yangi_zakaz", javob="Rahmat", zakaz=noaniq),
                        dict(holat="yangi_zakaz", javob="Rahmat", mazmun="Oldingi donar kam kelgan", muammo_turi=["yetkazish"], zakaz=z(izoh="kam")), RuntimeError("x")]
-        def belgi(): return [a for a in s.bot.send_message.call_args_list if "id=5" in a.args[1] and "id=6" in a.args[1]]
+        def belgi(): return [a for a in s.bot.send_message.call_args_list if a.args[0] == -55]
         for i in range(4):
             await s.l.xabar(m(f"zakaz {i}"), s.c); await asyncio.sleep(.08)
             assert len(belgi()) == i
-        assert all(a.args[0] == GURUH and a.kwargs["reply_to_message_id"] for a in belgi())
         assert "nima 10 ta" in belgi()[0].args[1] and "kam kelgan" in belgi()[1].args[1]
-        assert not [a for a in s.bot.send_message.call_args_list if a.args[0] == -55]  # bir muammo ikki joyga tushmaydi
+        assert "t.me/c/" in belgi()[0].args[1] and "o'qiy olmadi" in belgi()[2].args[1].replace("&#x27;", "'")
+        assert len(guruh(s)) == 3 and not any("⚠️ " in a.args[1][:3] for a in guruh(s))  # zakazlar bo'limida faqat zakazlar
         # Pauzada va sinov mijozida guruhga hech narsa chiqmaydi
         s.bot.send_message.reset_mock(); s.l.d["sinov_mijoz"] = [MIJOZ]
         s.ai.navbat = [dict(holat="yangi_zakaz", javob="Rahmat", zakaz=noaniq)]
         await s.l.xabar(m("sinov"), s.c); await asyncio.sleep(.08)
         assert not [a for a in s.bot.send_message.call_args_list if a.args[0] == GURUH]
+    yur(f)
+
+
+def test_zakazlar_bolimida_faqat_zakaz(s):
+    """Yetkazuvchilarni chalg'itmaslik: otkaz, bekor va o'zgargan zakaz bo'limdan o'chadi, gapi 2+1 ga boradi."""
+    async def f():
+        s.l.topshiriq_id, s.l.sotuvchilar = -55, {"5": "Bunyod"}
+        s.l.d["chatlar"][KALIT] = dict(tarix=[], zakaz=None, karta={"nomi": "Bek"}, yangi_mijoz=False)
+        def ichkari(): return [a.args[1].replace("&#x27;", "'") for a in s.bot.send_message.call_args_list if a.args[0] == -55]
+        def ochgan(): return [a.args[1] for a in s.bot.delete_message.call_args_list if a.args[0] == GURUH]
+        ch = lambda: s.l.d["chatlar"][KALIT]
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z())]
+        await s.l.xabar(m("20 kg"), s.c); await asyncio.sleep(.08)
+        i = ch()["guruh_msg"]
+        q = AsyncMock(); q.data = "lt:menejer:yoq"; q.message = N(chat=N(id=GURUH), message_id=i, message_thread_id=3, text="x"); q.from_user = N(id=5, first_name="Fatxulla")
+        await s.l.tasdiq(N(callback_query=q), s.c)
+        assert "Fatxulla otkaz qildi" in ichkari()[-1] and ochgan() == [i] and not ch()["zakaz"] and len(guruh(s)) == 1
+        # Adashilgan bo'lsa 2+1 dagi tugma bilan qaytadi, faqat bir marta
+        tugma = s.bot.send_message.call_args_list[-1].kwargs["reply_markup"].inline_keyboard[1][0].callback_data
+        q = AsyncMock(); q.data, q.message = tugma, N(chat=N(id=-55), message_id=1, text="x")
+        q.from_user = N(id=77, first_name="Begona"); await s.l.qaytar(N(callback_query=q), s.c); assert len(guruh(s)) == 1
+        q.from_user = N(id=5, first_name="Bunyod"); await s.l.qaytar(N(callback_query=q), s.c); await s.l.qaytar(N(callback_query=q), s.c)
+        assert len(guruh(s)) == 2 and ch()["zakaz"] and ch()["guruh_msg"] != i
+        # Tasdiqlangan zakaz o'zgarsa: eskisi o'chadi, yangisi oddiy zakaz bo'lib turadi
+        i = ch()["guruh_msg"]; await bos(s, i, "menejer:ha")
+        s.ai.navbat = [dict(holat="zakaz_ozgardi", javob="", zakaz=z(mahsulotlar=[{"nomi": "Donar", "miqdor": "30 kg"}])), dict(holat="zakaz_bekor", javob="", zakaz=z())]
+        await s.l.xabar(m("30 kg"), s.c); await asyncio.sleep(.08)
+        assert ochgan()[-1] == i and "O'ZGARDI" not in guruh(s)[-1].args[1] and "yangisini tasdiqlang" in ichkari()[-1]
+        i, n = ch()["guruh_msg"], len(guruh(s))
+        await s.l.xabar(m("bekor"), s.c); await asyncio.sleep(.08)
+        assert ochgan()[-1] == i and "bekor qildi" in ichkari()[-1] and len(guruh(s)) == n and not ch()["zakaz"]
+    yur(f)
+
+
+def test_menejer_yozgan_zakazga_faqat_yol_tugmasi(s, monkeypatch):
+    monkeypatch.setattr(L, "YANGI_ROLLAR", ["menejer"])
+    async def f():
+        s.l.topshiriq_id = -55
+        x = {"id": 700, "matn": "BUYURTMA\nMijoz: Bek\n10 kg", "mavzu": 9}
+        await s.l.tugma_tashla(x, s.bot); assert not guruh(s) and "tugma" not in x  # lokatsiyasi yo'q: ortiqcha xabar chiqmaydi
+        x["matn"] += "\nhttps://maps.google.com/?q=41.3,69.2"
+        await s.l.tugma_tashla(x, s.bot)
+        assert "yo'l" in guruh(s)[0].args[1] and "Tasdiq" not in str(guruh(s)[0].kwargs["reply_markup"]) and "Tasdiq" not in str(s.l.tugma(x["tugma"]))
+        # Mijozi ma'lum bo'lsa tasdiq tugmasi bor, bosilgach faqat yo'l qoladi
+        s.l.d["chatlar"][KALIT] = dict(tarix=[], zakaz=z(), karta={"nomi": "Bek"}, chat_id=MIJOZ, conn="c", ism="Ali")
+        await s.l.tugma_tashla(x, s.bot, KALIT); i = x["tugma"]
+        assert "Tasdiq" in str(guruh(s)[1].kwargs["reply_markup"])
+        q = AsyncMock(); q.data = "lt:menejer:ha"; q.message = N(chat=N(id=GURUH), message_id=i, message_thread_id=9, text="👆 Bek: tasdiqlash"); q.from_user = N(id=5, first_name="B")
+        await s.l.tasdiq(N(callback_query=q), s.c)
+        assert q.edit_message_text.call_args.args[0] == "👆 Bek: yo'l" and "asdiq" not in str(q.edit_message_text.call_args.kwargs["reply_markup"]) and "tasdiqlandi" in mijoz(s)[0].args[1]
     yur(f)
 
 
@@ -1245,7 +1295,8 @@ def test_pauzadagi_zakaz_keyin_ozgarsa(s):
         x = [a for a in s.bot.send_message.call_args_list if a.args[0] == -55]
         assert len(x) == 1 and "guruhdagisini tuzating" in x[0].args[1].replace("&#x27;", "'") and not guruh(s)
         await s.l.xabar(m("bekor"), s.c); await asyncio.sleep(.08)
-        assert "❌ Bek zakazni bekor qildi" in guruh(s)[-1].args[1]
+        x = [a.args[1].replace("&#x27;", "'") for a in s.bot.send_message.call_args_list if a.args[0] == -55]
+        assert "bekor qildi, guruhdagisini o'chiring" in x[-1] and not guruh(s)  # uni menejer qo'lda ko'chirgan
     yur(f)
 
 
@@ -1365,6 +1416,7 @@ def test_2_1_guruhida_botga_buyruq(s):
         assert "sotuvchi id yo'q" in await asbob("topshiriq", matn="x", kimga="99")
         await asbob("topshiriq", matn="tel qil", kimga="5"); i = int(next(iter(s.l.d["topshiriqlar"])).split(":")[1])
         assert await asbob("topshiriq_yop", raqam=i, izoh="bekor qilindi") == "Yopildi" and not s.l.d["topshiriqlar"]
+        s.bot.delete_message.reset_mock()
         assert "mening xabarim emas" in await asbob("xabarimni_ochir", raqam=70) and not s.bot.delete_message.called
         assert await asbob("xabarimni_ochir", raqam=i) == "O'chirildi" and s.bot.delete_message.call_args.args == (-8, i)
         assert "Yozildi" in await asbob("guruhga_yoz", bolim="muammolar", matn="x") and s.bot.send_message.call_args.kwargs["message_thread_id"] == 1100
