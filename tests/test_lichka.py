@@ -1255,6 +1255,13 @@ def test_2_1_guruhida_botga_buyruq(s):
         assert s.l.d["saboqlar"][0]["tuzatish"] == "Q" and s.l.d["yangilik"] and ch["jim"] and ch["karta"]["telefon"] == "998" and ch["karta"]["lokatsiya"] == [41.3, 69.2]
         assert len([a for a in s.bot.send_message.call_args_list if a.args[0] == ADMIN]) == n + 5
         await asbob("qoida_ochir", raqam=1); assert not s.l.d["saboqlar"]
+        # Qarz: ERP nusxasidan, vaqti bilan
+        assert "yuklanmagan" in await asbob("qarz")
+        with open(os.path.join(s.papka, "qarz.json"), "w") as fayl:
+            json.dump({"vaqt": "25.12 12:15", "mijozlar": [dict(nomi=n, tur=t, qarz=q, avans=0, sotuv=9000, tolov=0) for n, t, q in (
+                ("Bek Kafe Yunusobod", "Sotuv bo'limi", 5000), ("Otabek", "Xaridor", 7000), ("Ishchi", "Xodim", 9))]}, fayl)
+        assert "2 ta mijoz qarzdor, jami 12 000" in (q := await asbob("qarz")) and "25.12 12:15" in q and "Ishchi" not in q
+        assert "qarz 5 000" in (q := await asbob("qarz", nom="bek kafe")) and q.index("Bek Kafe") < q.index("Otabek")
         # Odamni chaqirish, topshiriqni yopish, faqat o'z xabarini o'chirish
         await asbob("chaqir", odam="5", matn="Lochin aka chaqiryapti"); assert "tg://user?id=5" in s.bot.send_message.call_args.args[1]
         assert "sotuvchi id yo'q" in await asbob("topshiriq", matn="x", kimga="99")

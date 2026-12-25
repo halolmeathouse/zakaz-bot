@@ -2,6 +2,7 @@
 import html
 import json
 import logging
+import os
 import re
 from datetime import datetime, timedelta
 
@@ -21,6 +22,7 @@ Ishlash tartibi:
 - Hech qachon bajarilmagan ishni bajardim demang. Asbob nima qaytargan bo'lsa, shuni ayting. Raqam va narxni o'zingizdan to'qimang.
 - Mijozga xabar darrov ketmaydi: asbob matnni guruhga "✅ Yuborish" tugmasi bilan chiqaradi. Matn mijoz tilida va yozuvida, xushmuomala, qisqa, imzosiz, faqat aytilgan ma'lumot bilan.
 - Internetdan faqat umumiy narsani qidiring (kurs, ob-havo, manzil): qidiruvga mijoz nomi, telefoni, narxi yoki zakazini yozmang.
+- Qarz faqat shu guruh uchun: javobda ma'lumot qaysi vaqtga tegishli ekanini ayting. Mijozga yoziladigan matnga qarzni faqat buyruqda ochiq so'ralsa qo'shing.
 - Bot faqat o'zi ko'rgan zakazlarni biladi: son so'ralsa, menejerlar guruhga yozganini ham ko'ring va qaysi manbadan ekanini ayting.
 
 Kim nima qiladi:
@@ -45,6 +47,7 @@ ASBOBLAR = [
     asbob("suhbat", "Bitta mijoz bilan oxirgi yozishma, kartasi, narxlari va zakazi.", ["mijoz"], mijoz=MIJOZ),
     asbob("zakazlar", "Bot olgan zakazlar, mijozlar bo'yicha oxirgisi.", ["kun"], kun=(int, "oxirgi necha kun, 1-30")),
     asbob("guruh_yozuvlari", "Menejerlar sotuv guruhiga qo'lda yozgan oxirgi 60 ta xabar (zakazlar va gaplar)."),
+    asbob("qarz", "ERP dagi qarz, avans, jami sotuv va to'lov (kuniga bir marta yangilanadi, vaqti ko'rsatiladi). nom bo'sh bo'lsa, eng katta qarzdorlar va jami.", nom=(str, "mijoz nomining bir qismi")),
     asbob("narxlar", "Mijozning kelishilgan narxlari. nom bo'sh bo'lsa, umumiy narxlar ham.", nom=(str, "mijoz nomining bir qismi")),
     asbob("mijozga_yoz", "Bir yoki bir nechta mijozga bir xil xabar tayyorlaydi. Guruhda odam tugmani bosgandan keyin ketadi.", ["mijozlar", "matn"], mijozlar=(list, "mijoz id lari"), matn=(str, "tayyor xabar")),
     asbob("zakaz_yangi", "Mijoz uchun yangi zakazni sotuv guruhiga tashlaydi.", ["mijoz", "matn"], mijoz=MIJOZ, matn=(str, "zakaz, aytilganidek")),
@@ -134,7 +137,7 @@ class Yordamchi:
                         log.exception("Asbob ishlamadi: %s", b.name)
                         y, xato = f"Xato, bajarilmadi: {type(e).__name__}", True
                     log.info("Buyruq (%s): %s %s", m.from_user.id, b.name, "xato" if xato else "bo'ldi")
-                    if not xato and b.name not in ("mijoz_qidir", "suhbat", "zakazlar", "guruh_yozuvlari", "narxlar"):
+                    if not xato and b.name not in ("mijoz_qidir", "suhbat", "zakazlar", "guruh_yozuvlari", "narxlar", "qarz"):
                         qilingan.append(b.name)
                     natija.append({"type": "tool_result", "tool_use_id": b.id, "content": str(y)[:20000] or "Bajarildi", **({"is_error": True} if xato else {})})
                 xabarlar.append({"role": "user", "content": natija})
@@ -165,6 +168,8 @@ class Yordamchi:
             return f"{len(q)} ta mijoz\n" + "\n".join(f"[{k}] {self.mijoz_qatori(k, 30)}" for _, k in sorted(q))
         if nom == "guruh_yozuvlari":
             return "\n---\n".join(f"{t['vaqt'][5:16]}: {t['matn']}" for t in self.d["guruh_matn"]) or "Bo'sh"
+        if nom == "qarz":
+            return self.qarz(x.get("nom", ""))
         if nom == "narxlar":
             s = self.sodda(x.get("nom", ""))
             return json.dumps({n: f for n, f in self.d["narx_royxati"].items() if s in self.sodda(n)}, ensure_ascii=False) + "\nNarxi yozilmaydigan mijozlar: " + ", ".join(self.d["narxsiz"])
@@ -252,6 +257,23 @@ class Yordamchi:
             await bot.send_message(self.admin_id, f"🛠 {kim} so'radi:\n{x['matn']}"[:4000])
             return "Lochin akaning shaxsiy chatiga yozildi. Bajarish uchun u dasturchiga (Claude) aytishi kerak"
         return "Bunday asbob yo'q"
+
+    def qarz(self, nom):
+        """ERP dan olingan nusxa: malumot papkasidagi qarz.json, {"vaqt": ..., "mijozlar": [{"nomi", "tur", "qarz", "avans", "sotuv", "tolov"}]}."""
+        fayl = os.path.join(os.path.dirname(self.fayl), "qarz.json")
+        if not os.path.exists(fayl):
+            return "ERP ma'lumoti hali yuklanmagan"
+        with open(fayl, encoding="utf-8") as f:
+            d = json.load(f)
+        son = lambda x: f"{x:,}".replace(",", " ")
+        qator = lambda y: f"{y['nomi']} ({y['tur']}): qarz {son(y['qarz'])}, avans {son(y['avans'])}, jami sotuv {son(y['sotuv'])}, to'lagan {son(y['tolov'])}"
+        bosh = f"ERP, {d['vaqt']} holatiga, so'mda\n"
+        sozlar = [self.sodda(w) for w in nom.split() if len(self.sodda(w)) > 1]
+        if sozlar:
+            q = sorted(((sum(w in self.sodda(y["nomi"]) for w in sozlar), y["qarz"], qator(y)) for y in d["mijozlar"]), reverse=True)
+            return bosh + ("\n".join(m for b, _, m in q[:15] if b) or "Topilmadi, boshqacha yozilishini (kirill, lotin) ham sinang")
+        q = sorted((y for y in d["mijozlar"] if y["qarz"] > 0 and y["tur"] in ("Xaridor", "Diller", "Sotuv bo'limi")), key=lambda y: -y["qarz"])
+        return bosh + f"{len(q)} ta mijoz qarzdor, jami {son(sum(y['qarz'] for y in q))}\n" + "\n".join(map(qator, q[:60]))
 
     async def ozgardi(self, m, bot, matn):
         """Hamma mijozga ta'sir qiladigan o'zgarishni sotuvchi qilsa, rahbar xabardor bo'ladi."""
