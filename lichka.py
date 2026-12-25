@@ -210,7 +210,7 @@ Uslub: tajribali, zukko va samimiy sotuv menejeridek. Bu uslub pastdagi qoidalar
   Istisno: rekvizit berganda chekini yuborishini va buzilgan mahsulotni ishlatmasligini aytish mumkin. Doimiy mijozda noaniq joyni menejer aniqlaydi: zakazda shubha true bo'lsin,
   izohga nimasi noaniqligini juda qisqa yozing, javobda esa zakazni aytganicha takrorlab, sotuv bo'limiga yuborilganini ayting. Xabarining ma'nosi umuman tushunarsiz bo'lsa,
   holat "savol" bo'lsin va javobda xabarini sotuv bo'limiga yetkazganingizni ayting, xolos.
-  Yagona boshqa istisno: "So'ralsin" qatori bo'lsa va mijoz hozir zakaz berayotgan bo'lsa, javob oxirida bitta iliq gap bilan o'sha narsani so'rang: kuryer adashmasligi uchun
+  Yagona boshqa istisno: "So'ralsin" qatori bo'lsa (zakaz, salom, rahmat, chek yoki oddiy savolda), avval gapiga javob bering, javob oxirida bitta iliq gap bilan o'sha narsani so'rang: kuryer adashmasligi uchun
   Telegram orqali lokatsiya, telefon bo'lsa kuryer bog'lanishi uchun raqam. Mijoz xafa, shoshilayotgan yoki shikoyat qilayotgan bo'lsa, so'ramang.
 - Zakaz bo'lsa: mahsulot va miqdorni takrorlab, zakaz sotuv bo'limiga yuborilganini va tasdiqlangach xabar berilishini ayting.
   Yetkazish kunini va vaqt oralig'ini ham ayting, lekin bu mijozning so'rovi, va'da emas.
@@ -1320,14 +1320,18 @@ class Lichka(Yordamchi, Hisobot):
         if not m.from_user or m.from_user.is_bot:
             return
         ovozli = bool(m.voice or m.video_note)
-        buyuradi = self.buyuradimi(m.from_user.id) and not getattr(m, "forward_origin", None)
+        joy = m.location  # lokatsiyani odatda boshqa chatdan uzatishadi, shuning uchun uzatilgani ham olinadi
+        buyuradi = self.buyuradimi(m.from_user.id) and (bool(joy) or not getattr(m, "forward_origin", None))
         matn = (await self.ovoz(m, c) if buyuradi else "[ovozli xabar]") if ovozli else m.text or m.caption or ""
+        if joy:
+            matn = f"Lokatsiya: https://maps.google.com/?q={joy.latitude},{joy.longitude}"
         rasmli = bool(m.photo or m.document)
         self.ichki_yoz(m.message_id, m.from_user.first_name, matn or "[rasm yoki fayl]", m.from_user.id)
         if not buyuradi or not (matn or rasmli):
             return
         javob = getattr(m, "reply_to_message", None)
-        aniq = bool(javob and javob.from_user and javob.from_user.id == c.bot.id) or bool(BOTGA.search(matn))
+        aniq = bool(javob and javob.from_user and javob.from_user.id == c.bot.id) or bool(BOTGA.search(matn)) \
+            or bool(joy) and any("lokatsiya" in x["ish"].lower() for x in self.d["topshiriqlar"].values())
         if not aniq and not ovozli and not self.suhbatda(m.from_user.id) and (m.from_user.id != self.admin_id or len(matn) < 8):
             return  # sotuvchilarning o'zaro gapi
         if matn == OVOZSIZ or not self.claude:
@@ -1696,7 +1700,7 @@ class Lichka(Yordamchi, Hisobot):
             log.exception("Mijozga javob ketmadi")
             return False
         ch["matn_javob"] = 0 if ovozli else ch.get("matn_javob", 0) + 1
-        if self.soraladi(ch) and re.search(r"lokatsiya|локаци|telefon|raqam|телефон|номер|рақам", matn, re.I) and ch.get("zakaz"):
+        if self.soraladi(ch) and re.search(r"lokatsiya|локаци|telefon|raqam|телефон|номер|рақам", matn, re.I):
             ch["sorov"] = {"vaqt": hozir().isoformat(), "soni": (ch.get("sorov") or {}).get("soni", 0) + 1}
         ch["tarix"] = (ch["tarix"] + [{"kim": "bot", "matn": matn, "vaqt": hozir().isoformat()}])[-TARIX:]
         self.saqla()

@@ -24,6 +24,10 @@ Ishlash tartibi:
 - Qarz faqat shu guruh uchun: javobda ma'lumot qaysi vaqtga tegishli ekanini ayting. Qarz ERP hisoblagan tayyor raqam: uni sotuv va to'lovdan qayta hisoblamang (qaytarish va eski qoldiq bor). Mijozga yoziladigan matnga qarzni faqat buyruqda ochiq so'ralsa qo'shing.
 - Bot faqat o'zi ko'rgan zakazlarni biladi: son so'ralsa, menejerlar guruhga yozganini ham ko'ring va qaysi manbadan ekanini ayting.
 
+- "Lokatsiya: ...?q=" kelsa, bu kimdir tashlagan nuqta. Kimniki ekanini shu gapdan, javob berilgan xabardan yoki shu odamning hozirgi (bir necha daqiqalik) gaplaridan toping va o'sha linkni
+  "karta" bilan yozing. Nomi aytilmagan bo'lsa: "Bu qaysi mijozniki?" deb so'rang. Nuqta va nomlar bir nechta bo'lib, qaysi biri kimniki ekani aniq bo'lmasa ham so'rang.
+  Nom keyin aytilsa, linkni oxirgi gaplardan oling. Mijoz topilmasa, id o'rniga "nom:" va aytilgan nomni bering, shunda nomi bilan saqlanadi. Lokatsiya topshirig'ida hammasi kelganda uni yoping.
+
 Kim nima qiladi:
 - "Donarbek, Bunyodga ayt/topshir..." bo'lsa, bu Bunyodga topshiriq. O'zingizga hech qachon topshiriq yozmang, kim kimga qilishini almashtirmang.
 - Siz telefon qila olmaysiz. "Bunyodga tel qil" deyilsa: "chaqir" bilan uni shu yerda belgilang va qo'ng'iroq qila olmasligingizni ayting. Mijozga tel qilish kerak bo'lsa, uni sotuvchiga topshiriq qiling.
@@ -62,7 +66,7 @@ ASBOBLAR = [
     asbob("qoida_qosh", "Bot mijozlar bilan ishlaganda doim amal qiladigan qoida. Faqat doimiy qilib aytilsa.", ["matn"], matn=(str, "qoida")),
     asbob("qoida_ochir", "Doimiy qoidani o'chiradi.", ["raqam"], raqam=(int, "ro'yxatdagi raqami")),
     asbob("narx_qoy", "Mijozga kelishilgan narx qo'yadi, keyingi zakazlari shu narxda hisoblanadi.", ["nom", "mahsulot", "narx"], nom=(str, "mijoz nomi"), mahsulot=(str, "mahsulot"), narx=(int, "so'mda, 1 kg yoki 1 dona")),
-    asbob("karta", "Mijoz kartasini to'ldiradi yoki tuzatadi. Faqat aytilgan maydonlarni bering.", ["mijoz"], mijoz=MIJOZ, nomi=(str, "do'kon nomi"), manzil=(str, "manzil"), telefon=(str, "telefon"), izoh=(str, "doimiy izoh"), lokatsiya=(str, "Google yoki Yandex xarita linki")),
+    asbob("karta", "Mijoz kartasini to'ldiradi yoki tuzatadi. Faqat aytilgan maydonlarni bering. Telegramda topilmagan mijoz uchun id: nom:Mijoz nomi.", ["mijoz"], mijoz=MIJOZ, nomi=(str, "do'kon nomi"), manzil=(str, "manzil"), telefon=(str, "telefon"), izoh=(str, "doimiy izoh"), lokatsiya=(str, "Google yoki Yandex xarita linki"), filial=(str, "lokatsiya bitta filialniki bo'lsa, filial nomi")),
     asbob("elon", "Bot barcha mijozlarga javobida hisobga oladigan e'lon (bayram kunlari kabi). Avvalgisi o'rniga yoziladi, bo'sh matn uni o'chiradi. Mijozlarga o'zi xabar bo'lib ketmaydi.", ["matn"], matn=(str, "e'lonning to'liq matni")),
     asbob("jim", "Bitta mijozga bot javob yozishini to'xtatadi yoki qayta yoqadi. Zakazi tushaveradi.", ["mijoz", "jim"], mijoz=MIJOZ, jim=(bool, "true: javob yozmasin")),
     asbob("guruhga_yoz", "Sotuv guruhining bo'limiga xabar yozadi (zakazdan boshqa).", ["bolim", "matn"], bolim=(str, "muammolar yoki buyurtmalar"), matn=(str, "xabar")),
@@ -152,10 +156,17 @@ class Yordamchi:
     async def asbob_ishlat(self, nom, x, m, bot):
         chatlar, kim = self.d["chatlar"], m.from_user.first_name
         ish = lambda **k: self.bajar({"tur": nom, "matn": "", "kimga": "", "muddat": "", **k}, x.get("mijoz"), m, bot)
-        if "mijoz" in x and x["mijoz"] not in chatlar:
+        faqat_karta = nom == "karta" and (x["mijoz"].startswith("nom:") and len(self.sodda(x["mijoz"][4:])) > 2
+                                          or x["mijoz"].startswith("karta:") and x["mijoz"][6:] in self.d.get("kartalar", {}))
+        if "mijoz" in x and x["mijoz"] not in chatlar and not faqat_karta:
             return "Bunday mijoz id yo'q, mijoz_qidir bilan toping"
         if nom == "mijoz_qidir":
             q = [f"[{k}] {self.mijoz_qatori(k)}" for k in self.buyruq_mijozlari(x["soz"], faqat_nom=True)[:15]]
+            # Hali botga yozmagan mijozlar: kartasi yoki faqat nomi bor. Ularga xabar yozib bo'lmaydi, faqat kartasi to'ldiriladi.
+            sozlar, bor = [self.sodda(w) for w in x["soz"].split() if len(self.sodda(w)) > 1], {k.split(":")[1] for k in chatlar}
+            q += [f"[{i}] {f['nomi']} | faqat kartasi bor, xabar yozib bo'lmaydi" for i, f in
+                  [(f"karta:{k}", f) for k, f in self.d.get("kartalar", {}).items() if k not in bor] + [(f"nom:{f['nomi']}", f) for f in self.d.get("nomli", {}).values()]
+                  if f.get("nomi") and any(w in self.sodda(f["nomi"]) for w in sozlar)][:15]
             return "\n".join(q) or "Topilmadi. Boshqacha yozilishini ham sinang (kirill, lotin, qisqaroq)"
         if nom == "suhbat":
             ch = chatlar[x["mijoz"]]
@@ -230,12 +241,21 @@ class Yordamchi:
             if x.get("lokatsiya") and not (nuqta := self.linkdagi_nuqta(x["lokatsiya"])):
                 return "Bu linkdan nuqtani o'qib bo'lmadi, hech narsa o'zgarmadi. Botga lokatsiya yuborishsin"
             uid = x["mijoz"].split(":")[1]
+            filial = x.get("filial", "").strip()
             yangi = {k: x[k].strip() for k in ("nomi", "manzil", "telefon", "izoh") if x.get(k, "").strip()}
+            if x["mijoz"].startswith("nom:"):
+                f = self.d.setdefault("nomli", {}).setdefault(self.sodda(uid), {"nomi": x["mijoz"][4:].strip()})
+                f.update(yangi)
+                if nuqta and filial:
+                    f.setdefault("filiallar", {})[filial] = nuqta
+                elif nuqta:
+                    f["lokatsiya"] = nuqta
+                return await self.ozgardi(m, bot, "Telegramda topilmagan mijoz nomi bilan saqlandi: " + json.dumps(f, ensure_ascii=False))
             # Mijozlar guruhida karta guruhga bitta emas, har kishiga alohida nusxa: shu guruhdagi hammasi yangilanadi.
             for f in [self.d.setdefault("kartalar", {}).setdefault(uid, {}), *(ch.setdefault("karta", {}) for k, ch in chatlar.items() if k.split(":")[1] == uid)]:
                 f.update(yangi)
             if nuqta:
-                self.joy_saqla(uid, nuqta)
+                self.joy_saqla(uid, nuqta, filial)
             return await self.ozgardi(m, bot, "Karta yangilandi: " + json.dumps({**yangi, **({"lokatsiya": nuqta} if nuqta else {})}, ensure_ascii=False))
         if nom == "elon":
             self.d["yangilik"] = x["matn"].strip()[:2000]

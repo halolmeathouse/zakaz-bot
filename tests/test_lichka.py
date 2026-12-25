@@ -71,7 +71,7 @@ def agent(s, *javoblar):
 
 def ichki(matn, kim=5, ism="Bunyod", **k):
     x = AsyncMock(); x.reply_text.return_value = N(message_id=9000)
-    for nom, y in {**dict(chat=N(id=-8), text=matn, caption=None, voice=None, video_note=None, photo=None, document=None, forward_origin=None, message_id=70,
+    for nom, y in {**dict(chat=N(id=-8), text=matn, caption=None, voice=None, video_note=None, photo=None, document=None, location=None, forward_origin=None, message_id=70,
                           reply_to_message=None, from_user=N(id=kim, first_name=ism, is_bot=False)), **k}.items():
         setattr(x, nom, y)
     return x
@@ -1320,6 +1320,26 @@ def test_2_1_guruhida_botga_buyruq(s):
         assert "elon" in await yoz("Donarbek e'lon", [("elon", dict(matn="A"))], RuntimeError("x"))
         assert "bajarilmadi" in await asbob("elon") and "⚠️" in await yoz("Donarbek", *[[("narxlar", {})]] * 12)
         s.l.d["buyruq_soni"]["soni"] = 999; assert "chegarasi" in await yoz("Donarbek salom", "x")
+    yur(f)
+
+
+def test_2_1_guruhida_lokatsiya(s):
+    async def f():
+        s.l.topshiriq_id, s.l.sotuvchilar = -8, {"5": "Bunyod"}
+        s.l.d["kartalar"] = {"44": {"nomi": "Kivi"}}
+        joy = dict(location=N(latitude=41.3, longitude=69.2), forward_origin=N())
+        sorov = agent(s)  # topshiriq yo'q, suhbat ham yo'q: jim, lekin nuqta eslab qolinadi
+        await s.l.ichki_guruh(ichki(None, **joy), s.c)
+        assert not sorov and "?q=41.3,69.2" in s.l.d["ichki_tarix"][-1]["matn"]
+        s.l.d["topshiriqlar"]["-8:9"] = {"ish": "Lokatsiyasini tashlang: Kivi, Usoma"}
+        link = "https://maps.google.com/?q=41.3,69.2"
+        sorov = agent(s, "Bu qaysi mijozniki?", [("mijoz_qidir", {"soz": "kivi"})], [("karta", {"mijoz": "karta:44", "lokatsiya": link})],
+                      [("karta", {"mijoz": "nom:Usoma aka", "lokatsiya": link}), ("karta", {"mijoz": "karta:45", "lokatsiya": link})], "Saqladim")
+        x = ichki(None, **joy); await s.l.ichki_guruh(x, s.c)
+        assert "qaysi" in x.reply_text.call_args.args[0]
+        x = ichki("Kivi"); await s.l.ichki_guruh(x, s.c)
+        assert x.reply_text.call_args.args[0] == "Saqladim" and s.l.d["kartalar"] == {"44": {"nomi": "Kivi", "lokatsiya": [41.3, 69.2]}}
+        assert s.l.d["nomli"]["usomaaka"]["lokatsiya"] == [41.3, 69.2] and "karta:44" in str(sorov[2]["messages"]) and "id yo'q" in str(sorov[-1]["messages"])
     yur(f)
 
 
