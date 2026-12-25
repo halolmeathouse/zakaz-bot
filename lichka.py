@@ -25,6 +25,7 @@ KUTISH = int(os.environ.get("LICHKA_KUTISH", "20"))  # mijoz ketma-ket yozib bo'
 MENEJER_PAUZA = timedelta(minutes=int(os.environ.get("MENEJER_PAUZA", "30")))
 ZAKAZ_ESKIRISHI = timedelta(hours=18)
 TARIX = 30
+OVOZ_HAR = 4  # matn yozgan mijozga har nechanchi javob ovozli bo'ladi
 # Shu soatlarda zakazni avval menejer guruhga tashlashi kutiladi, tashlamasa bot tashlaydi.
 KECHIK_SOAT = tuple(int(x) for x in os.environ.get("KECHIK_SOAT", "11-17").split("-"))
 KECHIK = float(os.environ.get("KECHIK_DAQIQA", "5")) * 60
@@ -198,10 +199,19 @@ filiallar: suhbatda mijoz yuborgan "Lokatsiya: ...?q=" nuqtasi aynan qaysi filia
   "kenglik,uzunlik"ni linkdan aynan ko'chirib yozing. Aytilmagan bo'lsa bo'sh ro'yxat.
 
 javob: mijozga 1-3 gapli xushmuomala javob, mijoz yozgan til va yozuvda (o'zbek lotin/kirill yoki rus).
+Uslub: tajribali, zukko va samimiy sotuv menejeridek. Bu uslub pastdagi qoidalardan ustun emas:
+- Avval mijozning kayfiyati va asl ehtiyojini anglang, keyin shunga mos ohangda yozing: shoshayotganga juda qisqa va aniq, xafaga avval his-tuyg'usini tan olib, keyin yechim bilan,
+  xursandga iliq, rasmiyga rasmiy. Doim "siz" deb yozing. Ismi kartada yoki suhbatda aniq bo'lsa, o'rnida bir marta ismi bilan murojaat qiling, "aka" yoki "opa" ni faqat suhbatda shunday atalgan bo'lsa qo'shing.
+- Birinchi gapdayoq so'ralgan narsaga javob bering. Gap ravon va tabiiy bo'lsin: rasmiy qolip, bir xil ibora va bir xil boshlanishni takrorlamang, suhbatdagi oldingi javoblaringizga qarab o'zgartiring.
+- Tortishmang, ayblamang, mijozni noto'g'ri deb aytmang, qattiq gapga ham xotirjam va hurmat bilan javob bering.
+- Mahsulot haqida savolga faqat berilgan ma'lumotdagi aniq fakt bilan javob bering, foydasini mijozning ishi tilida tushuntiring. Bilmaganingizni o'ylab topmang.
+- Yangi mijoz ikkilansa, ehtiyojiga mos bitta mahsulotni sababi bilan tavsiya qiling. Bosim o'tkazmang, yolg'on shoshiltirish ("oxirgi qoldi") va aldov ishlatmang.
 - ENG MUHIM: "Mijoz turi: doimiy" bo'lsa, unga HECH QANDAY savol bermang va hech narsa so'ramang (mahsulot, miqdor, nisbat, kun, manzil, lokatsiya, nom, telefon, chek).
   Istisno: rekvizit berganda chekini yuborishini va buzilgan mahsulotni ishlatmasligini aytish mumkin. Doimiy mijozda noaniq joyni menejer aniqlaydi: zakazda shubha true bo'lsin,
   izohga nimasi noaniqligini juda qisqa yozing, javobda esa zakazni aytganicha takrorlab, sotuv bo'limiga yuborilganini ayting. Xabarining ma'nosi umuman tushunarsiz bo'lsa,
   holat "savol" bo'lsin va javobda xabarini sotuv bo'limiga yetkazganingizni ayting, xolos.
+  Yagona boshqa istisno: "So'ralsin" qatori bo'lsa va mijoz hozir zakaz berayotgan bo'lsa, javob oxirida bitta iliq gap bilan o'sha narsani so'rang: kuryer adashmasligi uchun
+  Telegram orqali lokatsiya, telefon bo'lsa kuryer bog'lanishi uchun raqam. Mijoz xafa, shoshilayotgan yoki shikoyat qilayotgan bo'lsa, so'ramang.
 - Zakaz bo'lsa: mahsulot va miqdorni takrorlab, zakaz sotuv bo'limiga yuborilganini va tasdiqlangach xabar berilishini ayting.
   Yetkazish kunini va vaqt oralig'ini ham ayting, lekin bu mijozning so'rovi, va'da emas.
 - Toshkentga shu kunning o'ziga so'rasa: zakaz odatda bir kun oldin olinishini, bugunga faqat Yandex orqali yuborish mumkinligini, buni va Yandex haqini menejer aniq aytishini yozing.
@@ -229,7 +239,7 @@ cheklar: mijozning yangi rasm yoki PDF fayllari ichidagi to'lov cheklari (Click,
   raqam: shu so'rovga biriktirilgan rasm/PDF tartib raqami, 1 dan boshlab. summa: chekdagi so'm, ko'rinmasa 0. sana: "24.12 14:30", ko'rinmasa bo'sh.
   izoh: odatda bo'sh. Faqat to'lov o'tmagan, kutilayotgan yoki chek shubhali bo'lsa, juda qisqa sababini yozing.
 
-ovozli_javob: mijozning oxirgi xabari "(ovozli xabar)" bo'lsa, javobning ovoz chiqarib o'qiladigan shakli, aks holda bo'sh qator.
+ovozli_javob: "Ovozli javob: kerak" bo'lsa, javobning ovoz chiqarib o'qiladigan shakli, aks holda bo'sh qator.
 Ma'nosi javob bilan bir xil, samimiy jonli gap, 1-3 qisqa gap. Hamma son, sana, vaqt va birlik so'z bilan: "ellik kilo", "yetmishga o'ttiz donar",
 "yigirma beshinchi dekabr, soat to'qqizda". Rekvizit va [[REKVIZIT]] ovozda aytilmaydi, "pastga yozib qo'ydim" deng. Emoji, link, qavs va ro'yxat bo'lmasin. O'zbekcha bo'lsa lotinda yozing."""
 
@@ -837,7 +847,9 @@ class Lichka(Yordamchi, Hisobot):
         ism = self.d.get("bot_ismi")
         qoida = QOIDA + (f"\n\nIsmingiz {ism}: mijoz ismingizni so'rasa ayting." if ism else "") + "\n\nKompaniya va narxlar:\n" + self.malumot + self.saboq_matni()
         turi = "yangi" if ch.get("yangi_mijoz") and ch.get("zakaz_soni", 0) <= (1 if joriy else 0) else "doimiy"
-        savol = (f"Mijoz turi: {turi}\nRekvizit: {'bor' if self.d['rekvizit'] else 'yoq'}\nHozir: {hozir():%Y-%m-%d %H:%M}"
+        kerak = self.soraladi(ch)
+        savol = (f"Mijoz turi: {turi}\nOvozli javob: {'kerak' if self.ovoz_kerakmi(ch) else 'kerak emas'}\n"
+                 + (f"So'ralsin: {kerak}\n" if kerak and turi == "doimiy" else "") + f"Rekvizit: {'bor' if self.d['rekvizit'] else 'yoq'}\nHozir: {hozir():%Y-%m-%d %H:%M}"
                  + (f"\nKun aytilmasa: {odatiy_kun(hozir())}" if turi == "doimiy" and not (ch.get("karta") or {}).get("odatiy_vaqt") else "") +
                  f"\nHozirgi e'lon: {self.d.get('yangilik') or 'yoq'}\nJoriy zakaz: "
                  f"{json.dumps(joriy, ensure_ascii=False) if joriy else 'yoq'}\nOldingi zakaz: "
@@ -846,6 +858,21 @@ class Lichka(Yordamchi, Hisobot):
                  + (f"\nMenejer tuzatishlari: {'; '.join(x['matn'] for x in ch['tahrirlar'])}" if joriy and ch.get("tahrirlar") else "") +
                  f"\n\nSuhbat:\n{suhbat}")
         return await self.sora(qoida, savol, ZAKAZ_SXEMA, rasmlar), joriy
+
+    @staticmethod
+    def soraladi(ch):
+        """Bazada lokatsiyasi yoki telefoni yo'q mijozdan so'raladigan narsa. 7 kunda bir marta, jami 3 martagacha."""
+        k, s = ch.get("karta") or {}, ch.get("sorov") or {}
+        if ch.get("guruh") or "hech narsa so'ralmaydi" in k.get("izoh", "") or s.get("soni", 0) >= 3 or \
+                s and hozir() - datetime.fromisoformat(s["vaqt"]) < timedelta(days=7):
+            return ""
+        return ", ".join(nom for nom, bor in (("lokatsiya", k.get("lokatsiya") or k.get("filiallar")), ("telefon", k.get("telefon"))) if not bor)
+
+    def ovoz_kerakmi(self, ch):
+        """Ovozli xabarga ovoz bilan, lichkadagi matnga har OVOZ_HAR-javobda bir marta ovoz bilan javob beriladi."""
+        if not self.eleven or not (self.d["ovoz_hammaga"] or ch["chat_id"] in self.d["sinov_mijoz"]):
+            return False
+        return "(ovozli xabar)" in self.oxirgi_matn(ch) or not ch.get("guruh") and ch.get("matn_javob", 0) >= OVOZ_HAR - 1
 
     async def sora(self, qoida, savol, sxema, rasmlar=()):
         if self.claude:
@@ -1615,9 +1642,8 @@ class Lichka(Yordamchi, Hisobot):
     async def ovozli_yubor(self, ch, matn, ovoz, bot):
         """Ovoz yuborgan mijozga ovozli javob, matni tagida turadi. Chiqmasa False: javob oddiy matn bo'lib ketadi."""
         ovoz = ovoz.replace("[[REKVIZIT]]", "")
-        ruxsat = self.d["ovoz_hammaga"] or ch["chat_id"] in self.d["sinov_mijoz"]
         izoh = self.rekvizitli(matn)
-        if not (ovoz and self.eleven and ruxsat and "(ovozli xabar)" in self.oxirgi_matn(ch)) or len(izoh) > 1000:
+        if not (ovoz and self.ovoz_kerakmi(ch)) or len(izoh) > 1000:
             return False
         try:
             tovush = await self.ayt(ovoz)
@@ -1636,12 +1662,16 @@ class Lichka(Yordamchi, Hisobot):
             return False  # mijozlar guruhida bot jim, faqat zakazni oladi
         savol = self.oxirgi_matn(ch)
         try:
-            if not await self.ovozli_yubor(ch, matn, ovoz, bot):
+            ovozli = await self.ovozli_yubor(ch, matn, ovoz, bot)
+            if not ovozli:
                 await bot.send_message(ch["chat_id"], self.rekvizitli(matn), business_connection_id=ch["conn"],
                                        message_thread_id=ch.get("mavzu"))
         except Exception:
             log.exception("Mijozga javob ketmadi")
             return False
+        ch["matn_javob"] = 0 if ovozli else ch.get("matn_javob", 0) + 1
+        if self.soraladi(ch) and re.search(r"lokatsiya|локаци|telefon|raqam|телефон|номер|рақам", matn, re.I) and ch.get("zakaz"):
+            ch["sorov"] = {"vaqt": hozir().isoformat(), "soni": (ch.get("sorov") or {}).get("soni", 0) + 1}
         ch["tarix"] = (ch["tarix"] + [{"kim": "bot", "matn": matn, "vaqt": hozir().isoformat()}])[-TARIX:]
         self.saqla()
         if kuzatsin:
@@ -1919,7 +1949,7 @@ class Lichka(Yordamchi, Hisobot):
             return
         self.d["ovoz_hammaga"] = not self.d["ovoz_hammaga"]
         self.saqla()
-        await m.reply_text("🎙 Ovoz yuborgan hamma mijozga ovozli javob beraman. O'chirish: /ovozlijavob" if self.d["ovoz_hammaga"] else
+        await m.reply_text("🎙 Ovozli xabarga ovoz bilan, matnga ham ba'zida ovoz bilan javob beraman. O'chirish: /ovozlijavob" if self.d["ovoz_hammaga"] else
                            "Mijozlarga faqat matn bilan javob beraman, ovozli javob faqat sinov mijoziga.")
 
     async def guruh_pauza(self, u, c):

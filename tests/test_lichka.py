@@ -820,6 +820,25 @@ def test_ovozga_ovozli_javob(s):
     yur(f)
 
 
+def test_matnga_bazida_ovoz_va_lokatsiya_sorash(s):
+    async def f():
+        s.l.eleven, s.l.ayt, s.l.d["ovoz_hammaga"] = "k", AsyncMock(return_value=b"OGG"), True
+        s.l.d["kartalar"] = {str(MIJOZ): {"nomi": "Kafe", "telefon": "998"}}
+
+        async def yoz(javob, holat="zakaz_emas"):
+            s.ai.navbat = [dict(holat=holat, javob=javob, ovozli_javob="Salom", zakaz=z())]
+            await s.l.xabar(m("salom"), s.c); await asyncio.sleep(.1)
+            return s.ai.sorov[-1]["messages"][1]["content"][-1]["text"]
+        x = [await yoz("Salom!") for _ in range(4)]
+        assert s.bot.send_voice.call_count == 1 and "Ovozli javob: kerak emas" in x[0] and "Ovozli javob: kerak\n" in x[3]
+        assert "So'ralsin: lokatsiya\n" in x[0]
+        assert "So'ralsin" in await yoz("Qabul qildik. Lokatsiyangizni yuborsangiz", "yangi_zakaz")
+        assert "So'ralsin" not in await yoz("Rahmat") and s.l.d["chatlar"][KALIT]["sorov"]["soni"] == 1
+        s.l.d["chatlar"][KALIT].pop("sorov"); s.l.d["chatlar"][KALIT]["karta"]["lokatsiya"] = [41.2, 69.2]
+        assert "So'ralsin" not in await yoz("Rahmat")
+    yur(f)
+
+
 def test_chek_xarajat_guruhiga_tushadi(s):
     async def f():
         s.l.xarajat_id = -7
