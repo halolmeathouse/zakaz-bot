@@ -1159,7 +1159,10 @@ def test_guruhda_dubl_zakaz_bolmaydi(s):
         assert s.l.d["chatlar"][KALIT]["guruh_msg"] == eski
         await menejer("Bek 20 kg donar", tekshir=dict(raqam=1, aniq=False, farq="", toliq=True))
         assert f"/{eski}" in belgi()[-1] and s.l.d["chatlar"][KALIT]["guruh_msg"] == eski
+        k = s.bot.edit_message_text.call_count
         await menejer("Bek 20 kg donar", tekshir=dict(raqam=1, aniq=True, farq="", toliq=True))
+        assert s.bot.edit_message_text.call_count == k and s.l.d["chatlar"][KALIT]["guruh_msg"] == eski  # shablonsiz: bot zakazi qoladi
+        await menejer("Yangi buyurtma\nMijoz: Bek\n20 kg donar", tekshir=dict(raqam=1, aniq=True, farq="", toliq=True))
         assert s.bot.edit_message_text.call_args.kwargs["message_id"] == eski and s.l.d["chatlar"][KALIT]["guruh_msg"] != eski
         # Menejer bir qismini yozmagan: bot zakazi to'liq holida va tugmasi bilan qoladi
         s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z())]; s.l.d["guruh_matn"] = []
