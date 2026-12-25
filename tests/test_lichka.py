@@ -1664,3 +1664,22 @@ def test_tarmoq_filiallari_hamkor_forwardidan(s, monkeypatch):
         await s.l.xabar(fw(kim=9, matn="Tovuq 200 kg"), s.c); await asyncio.sleep(.1)
         assert "Hamkor" in guruh(s)[-1].args[1] and len(mijoz(s)) == 1
     yur(f)
+
+
+def test_tarmoq_zakazlariga_bitta_javob(s, monkeypatch):
+    monkeypatch.setattr(L, "TARMOQ_JAVOB", .25)
+    async def f():
+        s.bot.get_chat_member.return_value = N(status="member")
+        s.l.d["kartalar"] = {str(MIJOZ): {"nomi": "Hamkor", "faqat_zakaz": True, "qabul_javobi": "Hamkor zakazi qabul", "tarmoq": {
+            "nomi": "Tarmoq", "kimdan": [77], "mahsulot": "Donar", "qabul_javobi": "Tarmoq qabul qilindi: [filiallar]",
+            "filiallar": [{"nomi": "Tarmoq-1 Ц1", "sozlar": ["ц1"]}, {"nomi": "Tarmoq-6 (ЖК)", "sozlar": ["ц6"]}]}}}
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="Xo'p", zakaz=z()) for _ in range(2)]
+        await s.l.xabar(m("ц1 - 5кг\nц6 - 7кг", forward_origin=N(sender_user=N(id=77))), s.c); await asyncio.sleep(.15)
+        assert len(guruh(s)) == 2 and not mijoz(s)
+        await asyncio.sleep(.35)
+        assert len(mijoz(s)) == 1 and "Tarmoq qabul qilindi: Ц1, ЖК" in str(mijoz(s)[0])
+        # Bot o'chib yonsa ham aytilmagan javob yo'qolmaydi, aytilgani takrorlanmaydi
+        await s.l.davom(N(bot=s.bot)); await asyncio.sleep(.3); assert len(mijoz(s)) == 1
+        s.l.d["chatlar"][KALIT + "-" + L.sodda("Tarmoq-1 Ц1")]["aytilmagan"] = True
+        await s.l.davom(N(bot=s.bot)); await asyncio.sleep(.35); assert len(mijoz(s)) == 2
+    yur(f)

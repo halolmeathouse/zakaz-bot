@@ -452,6 +452,7 @@ def rollari(t):
 
 NOANIQ = "Zakaz noaniq, aniqlashtiring: "
 TAHRIR_KUTISH = 600  # soniya
+TARMOQ_JAVOB = 180  # soniya: filiallar zakazi tushib bo'lguncha
 KAFESIZ = "🏪 Kafesi noma'lum (javob qilib nomini yozing)"
 KAFE_EMAS = re.compile(r"(kim|qaysi|qayer|pul|tushdi|tushmadi|ok|xo'?p|ha|yo'?q|rahmat|bo'?ldi)\b", re.I)
 CHEK_TUGMA = InlineKeyboardMarkup([[InlineKeyboardButton("✅ Pul tushdi", callback_data="lchek")]])
@@ -722,7 +723,7 @@ class Lichka(Yordamchi, Hisobot, Qolda):
         zakazlar = [(f, matn)] if f else self.tarmoq_matni(tarmoq, matn) if undan and not rasmli else []
         for f, x in zakazlar:
             kalit = f"{conn.user.id}:{m.chat.id}-{sodda(f['nomi'])}"
-            karta = {"nomi": f["nomi"], "faqat_zakaz": True, "tarmoq_filiali": True, "narxsiz": True, "izoh": tarmoq.get("izoh", ""), "sinov": bool(tarmoq.get("sinov")),
+            karta = {"nomi": f["nomi"], "faqat_zakaz": True, "tarmoq_filiali": True, "narxsiz": True, "izoh": tarmoq.get("izoh", ""), "sinov": bool(tarmoq.get("sinov")), "qabul_javobi": tarmoq.get("qabul_javobi", ""),
                      **{k: f[k] for k in ("telefon", "lokatsiya") if f.get(k)}}
             self.d["chatlar"].setdefault(kalit, {"tarix": [], "zakaz": None, "yangi_mijoz": False})["karta"] = karta
             await self.yoz(kalit, m, c, tahrir, False, matni=x, conn=cid, ism=f["nomi"], username=None)
@@ -1292,8 +1293,30 @@ class Lichka(Yordamchi, Hisobot, Qolda):
     async def hamkorga_ayt(self, ch, bot):
         """Hamkorga bitta tayyor gap, faqat yangi zakazi guruhga tushgandan keyin. Undan boshqa hech narsa yozilmaydi."""
         k = ch.get("karta") or {}
-        if k.get("faqat_zakaz") and k.get("qabul_javobi") and not self.pauzada(ch):
-            await self.javob(ch, k["qabul_javobi"], bot, kuzatsin=False, hamkorga=True)
+        if not (k.get("faqat_zakaz") and k.get("qabul_javobi")) or self.pauzada(ch):
+            return
+        if not k.get("tarmoq_filiali"):
+            return await self.javob(ch, k["qabul_javobi"], bot, kuzatsin=False, hamkorga=True)
+        ch["aytilmagan"] = True
+        self.saqla()
+        self.tarmoqni_ayt_keyin(ch["chat_id"], bot)
+
+    def tarmoqni_ayt_keyin(self, chat_id, bot):
+        """Filiallar birin-ketin tushadi: har biriga alohida emas, tinchigach hammasiga bitta javob."""
+        async def kut():
+            await asyncio.sleep(TARMOQ_JAVOB)
+            tushgan = [x for x in self.d["chatlar"].values() if x.get("aytilmagan") and x["chat_id"] == chat_id]
+            if not tushgan:
+                return
+            for x in tushgan:
+                x["aytilmagan"] = False  # javob ketmasa ham qayta-qayta yozilmasin
+            nomlar = ", ".join(x["karta"]["nomi"].partition(" ")[2].strip("()") or x["karta"]["nomi"] for x in tushgan)
+            await self.javob(tushgan[-1], tushgan[-1]["karta"]["qabul_javobi"].replace("[filiallar]", nomlar), bot, kuzatsin=False, hamkorga=True)
+            self.saqla()
+        eski = self.vazifa.get(f"tarmoq:{chat_id}")
+        if eski and not eski.done():
+            eski.cancel()
+        self.vazifa[f"tarmoq:{chat_id}"] = asyncio.create_task(kut())
 
     async def _kechik(self, kalit, bot, kutish, boshi):
         await asyncio.sleep(kutish)
@@ -2541,6 +2564,8 @@ class Lichka(Yordamchi, Hisobot, Qolda):
         for kalit, ch in self.d["chatlar"].items():
             if ch.get("kutmoqda"):
                 self.rejala(kalit, app.bot)
+            if ch.get("aytilmagan"):
+                self.tarmoqni_ayt_keyin(ch["chat_id"], app.bot)
             if ch.get("kechik"):
                 qoldi = KECHIK - (hozir() - datetime.fromisoformat(ch["kechik"]["boshi"])).total_seconds()
                 self.kechikkan[kalit] = asyncio.create_task(self._kechik(kalit, app.bot, max(qoldi, 5), ch["kechik"]["boshi"]))
