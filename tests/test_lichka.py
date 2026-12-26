@@ -1738,18 +1738,18 @@ def ichkida(s): return [a.args[1].replace("&#x27;", "'") for a in s.bot.send_mes
 
 def test_davomat_video_va_jadval(s, monkeypatch):
     async def f():
-        qoy = rahbarli(s, monkeypatch)
+        qoy = rahbarli(s, monkeypatch); s.l.ovoz = AsyncMock(return_value="[video yubordi, ovozi yo'q, bu matn hisobot emas]")
         s.l.d["topshiriqlar"]["-8:1"] = dict(ish="Giro: lokatsiya", kimga="", masul="5", vaqt="2026-12-28T08:00:00+05:00")
         v = lambda uid, ism, **k: ichki(None, uid, ism, video_note=N(file_size=1), **k)
-        assert await s.l.davomat_video(v(5, "Bunyod"), s.bot) and await s.l.davomat_video(v(6, "Fatxulla"), s.bot)
+        assert await s.l.davomat_video(v(5, "Bunyod"), s.c) and await s.l.davomat_video(v(6, "Fatxulla"), s.c)
         a, b = ichkida(s)
         assert "keldingiz: 09:12 (12 daqiqa kech)" in a and "Giro" in a and "Giro" not in b
         qoy("2026-12-28T12:00:00+05:00")
-        assert not await s.l.davomat_video(v(5, "Bunyod"), s.bot)  # kun o'rtasidagi video oddiy gap
-        assert not await s.l.davomat_video(v(9, "Begona"), s.bot)
+        assert not await s.l.davomat_video(v(5, "Bunyod"), s.c)  # kun o'rtasidagi video oddiy gap
+        assert not await s.l.davomat_video(v(9, "Begona"), s.c)
         qoy("2026-12-28T18:30:00+05:00")
-        await s.l.davomat_video(v(5, "Bunyod"), s.bot)
-        assert "ketdingiz: 18:30. Bugun 8 soat 18 daqiqa" in ichkida(s)[-1]
+        await s.l.davomat_video(v(5, "Bunyod"), s.c)
+        assert "ketdingiz: 18:30. Bugun 8 soat 18 daqiqa" in ichkida(s)[-1] and "nima qildingiz" in ichkida(s)[-1]
         await s.l.rahbar_tik(s.bot)
         assert "Fatxulla" in ichkida(s)[-1] and "Bunyod" not in ichkida(s)[-1]  # faqat ketish videosi yo'q odam
         n = len(ichkida(s)); await s.l.rahbar_tik(s.bot)
@@ -1800,4 +1800,13 @@ def test_rahbar_nazorati(s, monkeypatch):
         s.l.claude = N(beta=N(messages=N(create=create)))
         await s.l.rahbar_tik(s.bot); await s.l.rahbar_tik(s.bot)
         assert len(sorov) == 1 and ichkida(s)[-1] == '💼 <a href="tg://user?id=5">Bunyod</a>, Giro nima bo\'ldi?'
+    yur(f)
+
+
+def test_ketish_videosida_aytilgan_hisobot(s, monkeypatch):
+    async def f():
+        rahbarli(s, monkeypatch, "2026-12-28T18:05:00+05:00")
+        s.l.ovoz = AsyncMock(return_value="(videodagi xabar) Bugun oltita zakaz oldim, ikkita yangi mijoz bilan gaplashdim, uch million undirdim")
+        await s.l.davomat_video(ichki(None, 5, "Bunyod", video_note=N(file_size=1)), s.c)
+        assert "yozib oldim" in ichkida(s)[-1] and "uch million" in s.l.rejalar_matni()
     yur(f)

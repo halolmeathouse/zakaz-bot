@@ -22,7 +22,7 @@ SAVOLLAR = (  # tushlikdan keyingi yengil savol, kuniga bittadan
 NAZORAT = """
 
 HOZIRGI ISH: buyruq yo'q, siz o'zingiz sotuv rahbari o'rnida sotuvchilarga bitta xabar yozasiz. Pastdagi ma'lumotdan bugun eng muhim 1-3 narsani tanlang: uzoq turgan ochiq topshiriq,
-rejadagi ish qanday ketyapti, muddati o'tgan mijozga yozildimi, yangi mijozlar bilan ish. Kim javobgar bo'lsa, unga aniq bitta savol yoki topshiriq bering, egasini <<id>> ko'rinishida yozing (masalan <<123>>).
+rejadagi ish qanday ketyapti, muddati o'tgan mijozga yozildimi, yangi mijozlar bilan ish. Kim javobgar bo'lsa, unga aniq bitta savol yoki topshiriq bering, ismi o'rniga faqat <<id>> yozing (masalan <<123>>, ismni qo'shmang: u o'zi chiqadi).
 Faqat bugun ishdagilarga yozing. Bugun javob berilgan narsani qayta so'ramang. Do'stona, hurmat bilan, 500 belgigacha, oddiy matn. Kechikish uchun uyaltirmang. Mijozning qarz summasini yozmang."""
 
 
@@ -81,10 +81,11 @@ class Rahbar:
                 log.exception("Nusxa ketmadi. U akkaunt botga /start bosganmi?")
 
     # ---- kelish va ketish ----
-    async def davomat_video(self, m, bot):
+    async def davomat_video(self, m, c):
         """Sotuvchining yumaloq videosi: kunning birinchisi kelgani, 16:00 dan keyingisi ketgani. Boshqa videolar odatdagi yo'lda qoladi."""
-        if not self.jadval or not m.video_note:
+        if not self.jadval or not m.video_note or m.chat.id != self.topshiriq_id:
             return False
+        bot = c.bot
         uid = str(m.from_user.id) if m.from_user else ""
         if uid not in self.jadval or getattr(m, "forward_origin", None):
             return False
@@ -99,7 +100,13 @@ class Rahbar:
             q = [f"👋 {self.belgi(uid)}, ketdingiz: {vaqt}"]
             if x.get("keldi"):
                 q[0] += f". Bugun {davomiylik(self.ish_daqiqa(x))} ishladingiz, tushliksiz"
-            q.append("📝 Bugun nima qildingiz? Zakaz, yangi mijoz, undirilgan pul. Shu xabarga yozib yoki ovozda javob bering")
+            matn = await self.ovoz(m, c) or ""
+            matn = matn.partition(") ")[2].strip() if matn.startswith("(") else ""  # "(videodagi xabar) ..."; qolgani: ovozi yo'q
+            if len(matn) > 40:  # hisobotni videoning o'zida aytgan
+                self.reja_saqla(m, "kun hisoboti", matn)
+                q.append("📝 Hisobotingizni yozib oldim, rahmat. Yaxshi dam oling")
+            else:
+                q.append("📝 Bugun nima qildingiz? Zakaz, yangi mijoz, undirilgan pul. Shu xabarga yozib yoki ovozda javob bering")
         elif "keldi" not in x:
             x["keldi"] = vaqt
             kech = daqiqa(vaqt) - daqiqa(KEL)
@@ -220,7 +227,6 @@ class Rahbar:
         ochiq = {u: len(self.ochiqlari(u)) for u in self.jadval}
         matn = f"📋 Davomat, {hozir:%d.%m}\n{self.davomat_kuni(hozir)}\n\n📌 Ochiq topshiriqlar: " + ", ".join(f"{self.sotuvchilar[u]} {n} ta" for u, n in ochiq.items())
         await self.rahbar_yoz(bot, html.escape(matn), disable_notification=True)
-        await bot.send_message(self.admin_id, matn, disable_notification=True)
 
     async def nazorat(self, bot, ishda, yozuv):
         """Kuniga bitta AI chaqiruvi: rahbar nomidan aniq savol yoki topshiriq."""
@@ -239,6 +245,10 @@ class Rahbar:
         if r.stop_reason == "end_turn" and matn not in ("", "-"):
             matn = re.sub(r"&lt;&lt;(\d+)&gt;&gt;", lambda x: self.belgi(x[1]) if x[1] in self.sotuvchilar else "", html.escape(matn[:1500]))
             await self.rahbar_yoz(bot, "💼 " + matn)
+
+    def reja_saqla(self, m, tur, matn):
+        self.d["rejalar"] = (self.d["rejalar"] + [{"vaqt": self.hozir().isoformat(), "uid": m.from_user.id, "kim": m.from_user.first_name, "tur": tur, "matn": matn[:1000]}])[-200:]
+        self.saqla()
 
     def rejalar_matni(self):
         return "\n".join(f"{x['vaqt'][5:16]} {x['kim']}, {x['tur']}: {x['matn'][:400]}" for x in self.d["rejalar"][-14:]) or "yo'q"
@@ -260,8 +270,7 @@ class Rahbar:
         if nom == "reja_yoz":
             if x["tur"] not in ("kunlik reja", "haftalik reja", "oylik reja", "kun hisoboti"):
                 return "tur noto'g'ri"
-            self.d["rejalar"] = (self.d["rejalar"] + [{"vaqt": self.hozir().isoformat(), "uid": m.from_user.id, "kim": m.from_user.first_name, "tur": x["tur"], "matn": x["matn"][:1000]}])[-200:]
-            self.saqla()
+            self.reja_saqla(m, x["tur"], x["matn"])
             return "Yozib qo'yildi"
         if m.from_user.id != self.admin_id:
             return "Buni faqat Lochin aka o'zgartiradi"

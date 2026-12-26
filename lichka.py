@@ -586,7 +586,7 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar):
             await self.ulandi(u.business_connection, c.bot)
         elif u.business_message or u.edited_business_message:
             await self.xabar(u.business_message or u.edited_business_message, c, bool(u.edited_business_message))
-        elif u.message and u.message.chat.id in (self.guruh_id, self.topshiriq_id) and await self.davomat_video(u.message, c.bot):
+        elif u.message and await self.davomat_video(u.message, c):
             pass
         elif u.message and u.message.chat.id in (self.guruh_id, self.admin_id) and u.message.reply_to_message and self.d["tahrir"].get(
                 str(u.message.reply_to_message.message_id), {}).get("chat", self.guruh_id) == u.message.chat.id and str(
