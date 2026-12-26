@@ -705,7 +705,7 @@ def test_taxmin_faqat_2_1_ga(s, monkeypatch):
         await s.l.xabar(m("akajon 20 kg donar bervoring"), s.c); await asyncio.sleep(.1)
         assert "akajon" not in guruh(s)[0].args[1] and "aytilmagan" not in guruh(s)[0].args[1]
         x, = [q for q in ichkida(s) if "tekshirib" in q]
-        assert "Giro" in x and "akajon" in x and "nisbati aytilmagan" in x and not s.l.d["topshiriqlar"]
+        assert "Giro" in x and "akajon" in x and "nisbati aytilmagan" in x and "tg://user?id=" in x and not s.l.d["topshiriqlar"]
     yur(f)
 
 
@@ -1901,3 +1901,25 @@ def test_yandex_muddati(s, monkeypatch):
     assert [f("x"), f("30.12 Yandex"), f("24.12"), f("50.50 30.70")] == ["28.12 11:30", "30.12 10:30", "28.12 11:30", "28.12 11:30"]
     qoy("2026-12-31T20:00:00+05:00"); assert [f("x"), f("02.01")] == ["01.01 09:30", "02.01 10:30"]
     qoy("2026-12-28T06:00:00+05:00"); assert f("x") == "28.12 09:30"
+
+
+def test_tahrir_savoli_2_1_da(s, monkeypatch):
+    async def f():
+        rahbarli(s, monkeypatch); s.l.d["menejerlar"] = [5]
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z())]
+        await s.l.xabar(m("20 kg donar"), s.c); await asyncio.sleep(.1)
+        i = s.l.d["chatlar"][KALIT]["guruh_msg"]; n = len(guruh(s))
+        q = AsyncMock(); q.message = N(chat=N(id=GURUH), message_id=i, message_thread_id=3); q.from_user = N(id=5, first_name="Bunyod")
+        await s.l.tahrir_sora(N(callback_query=q), s.c)
+        assert len(guruh(s)) == n and "nima o'zgarsin" in ichkida(s)[-1] and "id=5" in ichkida(s)[-1]
+        savol = int(next(iter(s.l.d["tahrir"]))); s.l.ovoz = AsyncMock(return_value="(ovozli xabar) o'ttiz kilo")
+        for x in (ichki("30 kg", reply_to_message=N(message_id=savol)), ichki(None, voice=N(file_size=1), reply_to_message=N(message_id=savol))):
+            s.l.tahrir_eslab(savol, KALIT, i, -8)
+            s.ai.navbat = [dict(tushunarli=True, zakaz=z(mahsulotlar=[{"nomi": "Donar", "miqdor": "30 kg", "narx": 0, "soni": 0}]), narxlar=[])]
+            with pytest.raises(L.ApplicationHandlerStop):
+                await s.l.update(N(business_connection=None, business_message=None, edited_business_message=None, my_chat_member=None, message=x, edited_message=None, deleted_business_messages=None), s.c)
+            await asyncio.sleep(.05)
+            a = s.bot.edit_message_text.call_args
+            assert a.kwargs["chat_id"] == GURUH and a.kwargs["message_id"] == i and "30 kg" in a.args[0] and "Tahrirlandi" in x.reply_text.call_args.args[0]
+        assert "ttiz kilo" in str(s.ai.sorov[-1]) and len(guruh(s)) == n and not s.bot.delete_message.called
+    yur(f)

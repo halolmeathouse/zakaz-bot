@@ -592,7 +592,7 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar, Yandex):
             await self.xabar(u.business_message or u.edited_business_message, c, bool(u.edited_business_message))
         elif u.message and await self.davomat_video(u.message, c):
             pass
-        elif u.message and u.message.chat.id in (self.guruh_id, self.admin_id) and u.message.reply_to_message and self.d["tahrir"].get(
+        elif u.message and u.message.chat.id in (self.guruh_id, self.admin_id, self.topshiriq_id) and u.message.reply_to_message and self.d["tahrir"].get(
                 str(u.message.reply_to_message.message_id), {}).get("chat", self.guruh_id) == u.message.chat.id and str(
                 u.message.reply_to_message.message_id) in self.d["tahrir"]:
             x = asyncio.create_task(self.tahrirla(u.message, c.bot))
@@ -2138,7 +2138,7 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar, Yandex):
         return InlineKeyboardMarkup(qator)
 
     async def taxminni_ayt(self, ch, bot):
-        """Bot taxmin qilgan joy va mijozning gapi zakazga yozilmaydi, sotuvchilar guruhiga boradi. Topshiriq emas, ovozsiz xabar."""
+        """Bot taxmin qilgan joy va mijozning gapi zakazga yozilmaydi, sotuvchilar guruhiga boradi. Topshiriq emas, javobgari belgilanadi."""
         z, k = ch["zakaz"], ch.get("karta") or {}
         if not self.topshiriq_id or self.pauzada(ch) or not (z.get("noaniq") or z.get("shubha")) or k.get("asl_nom") or k.get("asl_matn"):
             return
@@ -2149,8 +2149,8 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar, Yandex):
         self.saqla()
         try:
             await self.rahbar_yoz(bot, html.escape("\n".join(q for q in (
-                f"👀 {mijoz_nomi(ch)}: zakazini tekshirib qo'ying", z.get("noaniq"), f"Mijoz yozgani: “{ch['asl'][-300:]}”" if ch.get("asl") else "", f"🔗 {self.havola(ch['guruh_msg'])}") if q)),
-                disable_notification=True)
+                f"👀 {mijoz_nomi(ch)}: zakazini tekshirib qo'ying", z.get("noaniq"), f"Mijoz yozgani: “{ch['asl'][-300:]}”" if ch.get("asl") else "", f"🔗 {self.havola(ch['guruh_msg'])}") if q))
+                + (f"\n👉 {self.belgi(self.javobgar(ch))}" if self.jadval else ""))
         except TelegramError:
             log.exception("Taxmin 2+1 ga ketmadi")
 
@@ -2317,8 +2317,16 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar, Yandex):
             return await q.answer("Zakazni faqat menejerlar tahrirlaydi", show_alert=True)
         if t.get("eskirgan") or not t.get("qolda") and (not ch or not ch.get("zakaz") or ch.get("guruh_msg") != i):
             return await q.answer("Bu zakaz eskirgan, pastdagi yangisini tahrirlang", show_alert=True)
-        await q.answer()
+        # Zakazlar bo'limida hech narsa so'ralmaydi: savol sotuvchilar guruhiga boradi.
+        ichkarida = bool(self.topshiriq_id) and q.message.chat.id == self.guruh_id
+        await q.answer(*(["2+1 guruhida so'radim, o'sha yerda javob yozing"] if ichkarida else []))
         nom = self.qolda_nomi(t["qolda"]) if t.get("qolda") else ch["zakaz"]["mijoz"] or (ch.get("karta") or {}).get("nomi") or ch["ism"]
+        if ichkarida:
+            uid = str(q.from_user.id)
+            kim = self.belgi(uid if uid in self.sotuvchilar or not self.jadval else self.javobgar(ch)) if self.sotuvchilar and (uid in self.sotuvchilar or self.jadval) else html.escape(q.from_user.first_name)
+            x = await self.rahbar_yoz(c.bot, f"✏️ {kim}, {html.escape(nom)} zakazida nima o'zgarsin? Shu xabarga javob qilib yozing yoki ovozda ayting.\n"
+                                      f"Masalan: donar 30 kg, narxi 98 ming, ertaga\n🔗 {self.havola(i)}")
+            return self.tahrir_eslab(x.message_id, t["kalit"], i, self.topshiriq_id)
         x = await c.bot.send_message(
             q.message.chat.id, f'✏️ <a href="tg://user?id={q.from_user.id}">{html.escape(q.from_user.first_name)}</a>, '
             f"{html.escape(nom)} zakazida nima o'zgarsin? Shu xabarga javob qilib yozing.\nMasalan: donar 30 kg, narxi 98 ming, ertaga 10:00",
@@ -2326,7 +2334,10 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar, Yandex):
             reply_to_message_id=i, allow_sending_without_reply=True, disable_notification=True)
         self.ortiqcha(i, x.message_id)
         self.tozala_keyin(i, q.message.chat.id, c.bot)
-        self.d["tahrir"][str(x.message_id)] = {"kalit": t["kalit"], "msg": i, "chat": q.message.chat.id}
+        self.tahrir_eslab(x.message_id, t["kalit"], i, q.message.chat.id)
+
+    def tahrir_eslab(self, savol, kalit, i, chat):
+        self.d["tahrir"][str(savol)] = {"kalit": kalit, "msg": i, "chat": chat}
         for k in list(self.d["tahrir"])[:-100]:
             del self.d["tahrir"][k]
         self.saqla()
@@ -2338,6 +2349,13 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar, Yandex):
         except Exception:
             log.exception("Zakaz tahrirlanmadi")
             javob = "⚠️ Tahrirlab bo'lmadi, birozdan keyin qayta yozing"
+        if self.topshiriq_id and m.chat.id == self.topshiriq_id:  # bu yerda yozishma o'chirilmaydi
+            javob = javob or ("✅ Tahrirlandi" if javob == "" else "")
+            self.ichki_yoz(m.message_id, m.from_user.first_name, m.text or m.caption or "[ovozli tuzatish]", m.from_user.id)
+            if javob:
+                y = await m.reply_text(javob, disable_notification=True)
+                self.ichki_yoz(y.message_id, "bot", javob, m.from_user.id)
+            return
         if x and self.menejermi(m.from_user.id):
             self.ortiqcha(x["msg"], m.message_id)
         if javob:
@@ -2351,6 +2369,8 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar, Yandex):
     async def _tahrirla(self, m, bot):
         savol_id, matn = str(m.reply_to_message.message_id), KARTA_RAQAMI.sub("[karta raqami]", m.text or m.caption or "").strip()[:1500]
         x = self.d["tahrir"].get(savol_id)
+        if not matn and (getattr(m, "voice", None) or getattr(m, "video_note", None)) and self.menejermi(m.from_user.id):
+            matn = (await self.ovoz(m, None)).partition(") ")[2]
         # Guruh nomidan yozadigan admin ham menejer.
         if not self.menejermi(m.from_user.id) and not (m.sender_chat and m.sender_chat.id == self.guruh_id):
             return "Zakazni faqat menejerlar tahrirlaydi"
@@ -2377,16 +2397,16 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar, Yandex):
             t["joy"] = self.joy(ch)
             self.saqla()
             try:
-                if self.yandex_kochdi(ch, t) and m.chat.id == self.guruh_id:
+                if self.yandex_kochdi(ch, t) and self.chati(x["msg"]) == self.guruh_id:
                     await self._guruhga(x["kalit"], ch, bot, True)
                 else:
-                    await bot.edit_message_text(zakaz_matni(ch), chat_id=m.chat.id, message_id=x["msg"], reply_markup=self.tugma(x["msg"]))
+                    await bot.edit_message_text(zakaz_matni(ch), chat_id=self.chati(x["msg"]), message_id=x["msg"], reply_markup=self.tugma(x["msg"]))
             except BadRequest as e:
                 if "not modified" not in str(e).lower():
                     raise
             self.d["tahrir"].pop(savol_id, None)
             self.saqla()
-        if t.get("xabar_ketdi") and self.topshiriq_id and m.chat.id == self.guruh_id:
+        if t.get("xabar_ketdi") and self.topshiriq_id and self.chati(x["msg"]) == self.guruh_id:
             nom = ch["zakaz"]["mijoz"] or (ch.get("karta") or {}).get("nomi") or ch["ism"]
             await self.topshiriq_ber(bot, self.topshiriq_id, f"✏️ {nom}: {m.from_user.first_name} zakazni tahrirladi. Mijozga tasdiq ketgan, o'zgarishni unga yozing\n🔗 {self.havola(x['msg'])}")
             return ""
