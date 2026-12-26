@@ -64,7 +64,7 @@ class Yandex:
     def yandex_mijozi(self, matn):
         """Qo'lda yozilgan zakaz qaysi lichkaniki: telefoni yoki kartadagi nomi bitta mijozga to'g'ri kelsa. Shubhali bo'lsa None."""
         lichka = {k: ch for k, ch in self.d["chatlar"].items() if ch.get("conn") and not ch.get("guruh") and not (ch.get("karta") or {}).get("faqat_zakaz")}
-        tel, qatorlar = telefonlar(matn), {self.sodda(q) for q in matn.splitlines()} - {""}
+        tel, qatorlar = telefonlar(matn), {self.sodda(q.partition(":")[2] if re.match(r"\W*mijoz", q, re.I) else q) for q in matn.splitlines()} - {""}
         telefoni = {k for k, ch in lichka.items() if tel & telefonlar((ch.get("karta") or {}).get("telefon"))}
         nomi = {k for k, ch in lichka.items() if len(nom := self.sodda((ch.get("karta") or {}).get("nomi") or "")) > 3 and nom in qatorlar}
         topildi = telefoni & nomi if telefoni and nomi else telefoni or nomi  # telefon bittasiniki, nomi boshqasiniki: kimligi noma'lum
