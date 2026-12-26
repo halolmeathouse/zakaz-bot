@@ -467,7 +467,8 @@ class Lichka(Yordamchi, Hisobot, Qolda):
         self.ovoz_model = os.environ.get("OVOZ_MODEL", "gpt-transcribe")
         # ANTHROPIC_API_KEY bo'lsa matn va rasmni Claude o'qiydi. Ovozni ElevenLabs (o'zbekchani eng yaxshi yozadi), bo'lmasa OpenAI eshitadi.
         self.eleven = os.environ.get("ELEVENLABS_API_KEY")
-        self.ovoz_id = os.environ.get("OVOZ_ID", "JBFqnCBsd6RMkjVDRZzb")  # ElevenLabs'dagi iliq erkak ovozi (George)
+        # ElevenLabs ovozlari: "id" yoki bir nechta "Ism:id,Ism:id". Standart: iliq erkak ovozi (George)
+        self.ovozlar = [(x.rpartition(":")[0].strip(), x.rpartition(":")[2].strip()) for x in os.environ.get("OVOZ_ID", "JBFqnCBsd6RMkjVDRZzb").split(",")]
         self.ovoz_teg = os.environ.get("OVOZ_TEG", "")  # masalan [quick pace]: v4 da tezlik sozlamasi yo'q, faqat shunday teg bor
         self.ovoz_sozlama = {}  # OVOZ_SOZLAMA="0.5,0.95": barqarorlik va namunaga o'xshashlik (nusxalangan ovoz uchun)
         if os.environ.get("OVOZ_SOZLAMA"):
@@ -1953,11 +1954,16 @@ class Lichka(Yordamchi, Hisobot, Qolda):
     def rekvizitli(self, matn):
         return matn.replace("[[REKVIZIT]]", self.d["rekvizit"] or "(rekvizitni menejer yuboradi)") + "\n\n" + imzo(matn, self.d.get("bot_ismi", ""))
 
-    async def ayt(self, matn):
+    def ovozi(self, ch):
+        """Bir mijozga doim bitta ovoz: kartasida yozilgani (`ovoz`: ism), bo'lmasa chat raqamiga qarab teng bo'linadi."""
+        ism = sodda((ch.get("karta") or {}).get("ovoz") or "")
+        return next((i for n, i in self.ovozlar if ism and sodda(n) == ism), self.ovozlar[ch["chat_id"] % len(self.ovozlar)][1])
+
+    async def ayt(self, matn, ovoz_id):
         """Matnni ElevenLabs ovozida o'qitadi, Telegram ovozli xabari uchun ogg/opus qaytaradi."""
         async with httpx.AsyncClient(timeout=60) as h:
             for urinish in range(4):  # tarif bir vaqtda 2 ta so'rovga ruxsat beradi
-                r = await h.post(f"https://api.elevenlabs.io/v1/text-to-speech/{self.ovoz_id}", params={"output_format": "opus_48000_64"},
+                r = await h.post(f"https://api.elevenlabs.io/v1/text-to-speech/{ovoz_id}", params={"output_format": "opus_48000_64"},
                                  headers={"xi-api-key": self.eleven}, json={"text": f"{self.ovoz_teg} {matn[:600]}".strip(), "model_id": "eleven_v4", **self.ovoz_sozlama})
                 if r.status_code != 429:
                     break
@@ -1973,7 +1979,7 @@ class Lichka(Yordamchi, Hisobot, Qolda):
         if not (ovoz and self.ovoz_kerakmi(ch)) or len(izoh) > 1000:
             return False
         try:
-            tovush = await self.ayt(ovoz)
+            tovush = await self.ayt(ovoz, self.ovozi(ch))
         except Exception:
             log.exception("Ovozli javob tayyorlanmadi")
             return False
@@ -2513,7 +2519,7 @@ class Lichka(Yordamchi, Hisobot, Qolda):
             yangi = json.loads(bytes(await f.download_as_bytearray()).decode("utf-8"))
             yangi = {str(int(k)): {a: str(v[a]) for a in ("nomi", "manzil", "telefon", "izoh") if v.get(a)}
                      | ({"lokatsiya": [float(x) for x in v["lokatsiya"]]} if v.get("lokatsiya") else {})
-                     | {a: True for a in ("eski", "guruhga", "javob_beradi", "asl_matn", "faqat_kun", "faqat_zakaz") if v.get(a)} | {a: v[a] for a in ("andoza", "odatiy_vaqt", "tayyor_javob", "qabul_javobi", "yopiq", "ru") if v.get(a)}
+                     | {a: True for a in ("eski", "guruhga", "javob_beradi", "asl_matn", "faqat_kun", "faqat_zakaz") if v.get(a)} | {a: v[a] for a in ("andoza", "odatiy_vaqt", "tayyor_javob", "qabul_javobi", "yopiq", "ru", "ovoz") if v.get(a)}
                      | ({"filiallar": {str(n): [float(x) for x in p] for n, p in v["filiallar"].items()}} if v.get("filiallar") else {})
                      for k, v in yangi.items()}
         except Exception:

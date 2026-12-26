@@ -886,13 +886,19 @@ def test_ovozga_ovozli_javob(s):
         await yoz(m(None, voice=v))
         a = s.bot.send_voice.call_args
         assert a.args == (MIJOZ, b"OGG") and a.kwargs["caption"].startswith("Qaysi kunga?") and a.kwargs["business_connection_id"] == "c"
-        assert len(mijoz(s)) == 1 and s.l.ayt.call_args.args == ("Qaysi kunga kerak?",)
+        assert len(mijoz(s)) == 1 and s.l.ayt.call_args.args == ("Qaysi kunga kerak?", s.l.ovozlar[0][1])
         await yoz(m("salom"))  # matnga matn
         assert s.bot.send_voice.call_count == 1 and len(mijoz(s)) == 2
         s.l.ayt.side_effect = RuntimeError("balans")
         await yoz(m(None, voice=v))
         assert s.bot.send_voice.call_count == 1 and len(mijoz(s)) == 3
     yur(f)
+
+
+def test_mijozga_doim_bitta_ovoz(s):
+    s.l.ovozlar = [("Fatxulla", "f"), ("Bunyod", "b")]
+    assert [s.l.ovozi({"chat_id": i}) for i in (10, 11, 10)] == ["f", "b", "f"]
+    assert s.l.ovozi({"chat_id": 10, "karta": {"ovoz": "bunyod"}}) == "b" and s.l.ovozi({"chat_id": 11, "karta": {"ovoz": "Notanish"}}) == "b"
 
 
 def test_matnga_bazida_ovoz_va_lokatsiya_sorash(s):
