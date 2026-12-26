@@ -1955,9 +1955,16 @@ class Lichka(Yordamchi, Hisobot, Qolda):
         return matn.replace("[[REKVIZIT]]", self.d["rekvizit"] or "(rekvizitni menejer yuboradi)") + "\n\n" + imzo(matn, self.d.get("bot_ismi", ""))
 
     def ovozi(self, ch):
-        """Bir mijozga doim bitta ovoz: kartasida yozilgani (`ovoz`: ism), bo'lmasa chat raqamiga qarab teng bo'linadi."""
-        ism = sodda((ch.get("karta") or {}).get("ovoz") or "")
-        return next((i for n, i in self.ovozlar if ism and sodda(n) == ism), self.ovozlar[ch["chat_id"] % len(self.ovozlar)][1])
+        """Bitta mijozga doim bitta ovoz. Yangi mijoz mijozi kam ovozga biriktiriladi va shunda qoladi (d["ovozlar"]: chat -> ism)."""
+        idlar, taqsimot, kim = dict(self.ovozlar), self.d.setdefault("ovozlar", {}), str(ch["chat_id"])
+        ism = (ch.get("karta") or {}).get("ovoz") or taqsimot.get(kim)
+        if ism not in idlar:
+            egalari = list(taqsimot.values())
+            ism = min(idlar, key=egalari.count)
+        if len(idlar) > 1 and taqsimot.get(kim) != ism:
+            taqsimot[kim] = ism
+            self.saqla()
+        return idlar[ism]
 
     async def ayt(self, matn, ovoz_id):
         """Matnni ElevenLabs ovozida o'qitadi, Telegram ovozli xabari uchun ogg/opus qaytaradi."""

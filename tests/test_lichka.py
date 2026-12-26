@@ -896,9 +896,10 @@ def test_ovozga_ovozli_javob(s):
 
 
 def test_mijozga_doim_bitta_ovoz(s):
-    s.l.ovozlar = [("Fatxulla", "f"), ("Bunyod", "b")]
-    assert [s.l.ovozi({"chat_id": i}) for i in (10, 11, 10)] == ["f", "b", "f"]
-    assert s.l.ovozi({"chat_id": 10, "karta": {"ovoz": "bunyod"}}) == "b" and s.l.ovozi({"chat_id": 11, "karta": {"ovoz": "Notanish"}}) == "b"
+    s.l.ovozlar, s.l.d["ovozlar"] = [("Fatxulla", "f"), ("Bunyod", "b")], {"1": "Fatxulla", "2": "Fatxulla", "3": "Bunyod"}
+    assert s.l.ovozi({"chat_id": 1}) == "f"
+    assert [s.l.ovozi({"chat_id": i}) for i in (4, 5, 6, 4)] == ["b", "f", "b", "b"]  # yangisi mijozi kam ovozga, keyin o'zgarmaydi
+    assert s.l.ovozi({"chat_id": 1, "karta": {"ovoz": "Bunyod"}}) == "b" and s.l.d["ovozlar"]["1"] == "Bunyod"
 
 
 def test_matnga_bazida_ovoz_va_lokatsiya_sorash(s):
