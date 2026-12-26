@@ -61,6 +61,8 @@ class Qolda:
             if x:
                 x["bolak"][m.message_id] = matn
                 self.qolda_kut(x, bot)
+            elif (t := self.d["tasdiq"].get(str(javob)) or {}).get("qolda") and t.get("mavzu") == self.yandex_id and YANDEX.search(matn) and not t.get("yandex"):
+                self.yandex_yoz(javob, self.qolda_nomi(t["qolda"]), t["qolda"])  # "Yandexdan yuboring" keyin alohida javob bo'lib yozildi
             return bool(x)
         yandexda = m.message_thread_id != self.mavzu_id
         if not zakazmi(matn) or yandexda and not self.yandex_zakazimi(matn):

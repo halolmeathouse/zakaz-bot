@@ -1862,6 +1862,10 @@ def test_yandex_qolda_zakaz(s, monkeypatch):
         i, = s.l.yandex_ochiq(); assert s.l.d["tasdiq"][i]["yandex"]["mijoz"] == KALIT and s.l.d["tasdiq"][i]["yandex"]["nom"] == "Jet"
         await yoz("Boshqa\n+998907778899\nDonar 5kg\nO'zining taksisi"); await asyncio.sleep(.1)
         assert len(guruh(s)) == 2 and list(s.l.yandex_ochiq()) == [i]  # Yandexdan emas: havola kutilmaydi
+        boshqa = max(int(k) for k in s.l.d["tasdiq"]); await yoz("Yanwdex qiberish kerak", javob=boshqa); assert len(s.l.yandex_ochiq()) == 2
+        del s.l.d["tasdiq"][str(boshqa)]["yandex"]
+        s.l.d["chatlar"]["77:5"] = {**s.l.d["chatlar"][KALIT], "chat_id": 5, "karta": {"nomi": "Elitefood", "telefon": "+998 90 000 00 00"}}
+        assert s.l.yandex_mijozi("Elite food\n+998901112233\n5 kg") is None and s.l.yandex_mijozi("Elite food\n5 kg") == "77:5"
         await yoz(HAV)  # javobsiz tashlandi: taxmin qilinmaydi
         assert not mijoz(s) and "qaysi zakazniki" in ichkida(s)[-1]
         tugma = s.bot.send_message.call_args.kwargs["reply_markup"].inline_keyboard[0][0]

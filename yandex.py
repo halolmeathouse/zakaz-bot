@@ -64,11 +64,10 @@ class Yandex:
     def yandex_mijozi(self, matn):
         """Qo'lda yozilgan zakaz qaysi lichkaniki: telefoni yoki kartadagi nomi bitta mijozga to'g'ri kelsa. Shubhali bo'lsa None."""
         lichka = {k: ch for k, ch in self.d["chatlar"].items() if ch.get("conn") and not ch.get("guruh") and not (ch.get("karta") or {}).get("faqat_zakaz")}
-        tel = telefonlar(matn)
-        topildi = {k for k, ch in lichka.items() if tel & telefonlar((ch.get("karta") or {}).get("telefon"))}
-        if not topildi:
-            _, kalit = self.qolda_karta(matn)
-            topildi = {k for k, ch in lichka.items() if str(ch.get("chat_id")) == kalit}
+        tel, qatorlar = telefonlar(matn), {self.sodda(q) for q in matn.splitlines()} - {""}
+        telefoni = {k for k, ch in lichka.items() if tel & telefonlar((ch.get("karta") or {}).get("telefon"))}
+        nomi = {k for k, ch in lichka.items() if len(nom := self.sodda((ch.get("karta") or {}).get("nomi") or "")) > 3 and nom in qatorlar}
+        topildi = telefoni & nomi if telefoni and nomi else telefoni or nomi  # telefon bittasiniki, nomi boshqasiniki: kimligi noma'lum
         return topildi.pop() if len(topildi) == 1 else None
 
     def yandex_ochiq(self):

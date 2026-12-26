@@ -1664,8 +1664,8 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar, Yandex):
         if y:
             j = await m.reply_text(y[:4000])
             self.ichki_yoz(j.message_id, "bot", y, m.from_user.id)
+
     hozir, sodda, linkdagi_nuqta, ruschami = staticmethod(hozir), staticmethod(sodda), staticmethod(linkdagi_nuqta), staticmethod(ruschami)
-    hozir, sodda, linkdagi_nuqta = staticmethod(hozir), staticmethod(sodda), staticmethod(linkdagi_nuqta)
     yol_qatori = staticmethod(lambda nuqta: [[x] for x in yol_tugmalari(nuqta)])
 
     @staticmethod
