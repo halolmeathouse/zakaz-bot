@@ -60,7 +60,10 @@ class Rahbar:
 
     def javobgar(self, ch=None):
         """Mijozning o'z sotuvchisi (ovozi biriktirilgan odam). U dam olayotgan yoki mijoz biriktirilmagan bo'lsa, ishdagi ochiq topshirig'i kami."""
-        bor = self.ishdagilar() or list(self.jadval)
+        kun = self.hozir()
+        if f"{kun:%H:%M}" >= KET:  # ish tugagan: bu ishni ertaga ishlaydigan odam bajaradi
+            kun += timedelta(days=1)
+        bor = self.ishdagilar(kun) or list(self.jadval)
         if not bor:
             return ""
         ism = self.sodda(((ch or {}).get("karta") or {}).get("ovoz") or self.d.get("ovozlar", {}).get(str((ch or {}).get("chat_id")), ""))

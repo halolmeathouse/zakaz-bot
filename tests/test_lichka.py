@@ -1925,3 +1925,12 @@ def test_tahrir_savoli_2_1_da(s, monkeypatch):
             assert a.kwargs["chat_id"] == GURUH and a.kwargs["message_id"] == i and "30 kg" in a.args[0] and "Tahrirlandi" in x.reply_text.call_args.args[0]
         assert "ttiz kilo" in str(s.ai.sorov[-1]) and len(guruh(s)) == n and not s.bot.delete_message.called
     yur(f)
+
+
+def test_kechqurun_ertangi_sotuvchi_belgilanadi(s, monkeypatch):
+    async def f():
+        rahbarli(s, monkeypatch, "2026-12-26T17:00:00+05:00")  # shanba: Bunyod dam oladi
+        assert s.l.javobgar() == "6"
+        rahbarli(s, monkeypatch, "2026-12-26T22:30:00+05:00")  # ertaga yakshanba: Fatxulla dam oladi
+        assert s.l.javobgar() == "5"
+    yur(f)
