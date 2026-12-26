@@ -433,6 +433,18 @@ def test_hamkor_lichkasidan_faqat_zakaz_olinadi(s):
     assert L.ertangi_kun(shanba) == "28.12" and L.ertangi_kun(shanba.replace(day=25)) == "26.12"
 
 
+def test_hamkor_zakazi_ozi_yozganidek_tushadi(s):
+    async def f():
+        s.l.d["kartalar"] = {str(MIJOZ): {"nomi": "Sariq bola pizza", "faqat_zakaz": True, "narxsiz": True, "asl_nom": True}}
+        ikki = [dict(nomi="Катлет", miqdor="20 кг"), dict(nomi="донар жаренный", miqdor="40 kg"), dict(nomi="Yo'q nom", miqdor="1 kg")]
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z(mahsulotlar=ikki, izoh=""))]
+        await s.l.xabar(m("Катлет.  20 кг\nдонар жаренный - 40kg\nertaga majlis bor"), s.c); await asyncio.sleep(.1)
+        matn = guruh(s)[-1].args[1]
+        assert "\nКатлет.  20 кг\nдонар жаренный - 40kg\nYo'q nom - 1 kg\n" in matn and "majlis" not in matn
+        assert "harfma-harf" in s.ai.sorov[-1]["messages"][1]["content"][-1]["text"]
+    yur(f)
+
+
 def test_hamkorga_zakaz_qabul_qilindi_deyiladi(s, monkeypatch):
     async def f():
         s.bot.get_chat_member.return_value = N(status="member")

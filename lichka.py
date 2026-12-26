@@ -303,6 +303,19 @@ def filial_andozasi(z, k):
             return topildi[0]
 
 
+def asl_qatorlar(ch):
+    """Kartada `asl_nom` bo'lsa, mahsulotlar mijoz yozgan qatorlarning o'zi bilan chiqadi. Qatori topilmagan mahsulot AI o'qiganicha qoladi."""
+    qatorlar, q = [x.strip() for x in (ch.get("asl") or "").split("\n") if x.strip()], []
+    for m in ch["zakaz"]["mahsulotlar"]:
+        nomi, soni = sodda(m["nomi"]), re.findall(r"\d+", m["miqdor"] or "")
+        mos = [x for x in qatorlar if nomi and nomi in sodda(x) and all(n in re.findall(r"\d+", x) for n in soni)]
+        # tuzatishdan keyin eng oxirgi yozilgani to'g'ri
+        x = mos[-1] if mos and not ch.get("tahrirlar") else f"{m['nomi']} - {m['miqdor'] or '?'}"
+        if x not in q:
+            q.append(x)
+    return q
+
+
 def zakaz_matni(ch, sarlavha=""):
     """Guruhdagi zakaz: iloji boricha qisqa."""
     z, k, yangi = ch["zakaz"], ch.get("karta") or {}, yangimi(ch)
@@ -328,7 +341,7 @@ def zakaz_matni(ch, sarlavha=""):
     yoq += [f"{m['nomi']} miqdori" for m in z["mahsulotlar"] if not m["miqdor"]]
     aloqa = f" (@{ch['username']})" if ch.get("username") and not tel else ""
     q = [f"🤖 {sarlavha}{nomi or ch['ism']}{aloqa}" + (" 🆕 yangi mijoz" if yangi else "")]
-    q += [f"{m['nomi']} - {m['miqdor'] or '?'}" for m in z["mahsulotlar"]]
+    q += asl_qatorlar(ch) if k.get("asl_nom") else [f"{m['nomi']} - {m['miqdor'] or '?'}" for m in z["mahsulotlar"]]
     q += ["🛒 Berildi: " + datetime.fromisoformat(ch["zakaz_vaqt"]).strftime("%d.%m %H:%M"),
           "🚚 Yetkazish: " + (z["yetkazish"] or "aytilmagan")]
     q += [f"{belgi} {x}" for belgi, x in (("💰 Jami:", jami_matni(z, k)), ("💳", z["tolov"]), ("📍", manzil), ("📞", tel), ("📝", z["izoh"])) if x]
@@ -362,6 +375,9 @@ def ertangi_kun(vaqt):
 FAQAT_ZAKAZ = """
 DIQQAT: bu odam hamkor nomidan zakaz beradi, lekin shu yerda ichki ishlar haqida ham yozadi. Faqat mahsulot va miqdor aytilgan ro'yxat yoki joriy zakazga aniq tuzatish zakaz.
 Shartnoma, narx, boshqa mijozlar, tarmoqlar, hisob-kitob, uskuna, savol va gap-so'z: zakaz_emas. Boshqa mijoz nomiga yozilgan mahsulotlar ham zakaz_emas. "kf", "kh" = kg."""
+
+ASL_NOM = """
+Mahsulot nomi va miqdorini u yozgan qatordan harfma-harf ko'chiring: tarjima, tartib va imlo o'zgarmaydi, turi yoki hajmi qo'shilmaydi. Kartada boshqacha nomlar bo'lsa ham shu qoida ustun."""
 
 TARMOQ = """
 Bu tarmoqning bitta filiali: "karta"dagi nom. Rasm yoki matn shu filialning to'liq zakazi. Rasmda jadval: mahsulot, o'lchov, miqdor. Miqdor oxirgi ustunda, "1кор - 4 упак, 1упак - 0,5кг" qadoq izohi, miqdor emas.
@@ -1080,7 +1096,7 @@ class Lichka(Yordamchi, Hisobot, Qolda):
                  f"{json.dumps(oldingi['mahsulotlar'], ensure_ascii=False) if oldingi else 'yoq'}\nMijoz kartasi: "
                  f"{json.dumps(ch.get('karta') or {}, ensure_ascii=False)}"
                  + (f"\nMenejer tuzatishlari: {'; '.join(x['matn'] for x in ch['tahrirlar'])}" if joriy and ch.get("tahrirlar") else "") +
-                 (TARMOQ if (ch.get("karta") or {}).get("tarmoq_filiali") else FAQAT_ZAKAZ if hamkor else "") + f"\n\nSuhbat:\n{suhbat}")
+                 (TARMOQ if (ch.get("karta") or {}).get("tarmoq_filiali") else FAQAT_ZAKAZ + (ASL_NOM if ch["karta"].get("asl_nom") else "") if hamkor else "") + f"\n\nSuhbat:\n{suhbat}")
         n = await self.sora(qoida, savol, ZAKAZ_SXEMA, rasmlar)
         if hamkor:  # ichki yozishmadan guruhga zakazdan boshqa hech narsa chiqmaydi
             n.update(cheklar=[], filiallar=[], muammo_turi=[], mazmun="", mijoz_gapi="", javob="", ovozli_javob="")
@@ -2526,7 +2542,7 @@ class Lichka(Yordamchi, Hisobot, Qolda):
             yangi = json.loads(bytes(await f.download_as_bytearray()).decode("utf-8"))
             yangi = {str(int(k)): {a: str(v[a]) for a in ("nomi", "manzil", "telefon", "izoh") if v.get(a)}
                      | ({"lokatsiya": [float(x) for x in v["lokatsiya"]]} if v.get("lokatsiya") else {})
-                     | {a: True for a in ("eski", "guruhga", "javob_beradi", "asl_matn", "faqat_kun", "faqat_zakaz") if v.get(a)} | {a: v[a] for a in ("andoza", "odatiy_vaqt", "tayyor_javob", "qabul_javobi", "yopiq", "ru", "ovoz") if v.get(a)}
+                     | {a: True for a in ("eski", "guruhga", "javob_beradi", "asl_matn", "asl_nom", "faqat_kun", "faqat_zakaz") if v.get(a)} | {a: v[a] for a in ("andoza", "odatiy_vaqt", "tayyor_javob", "qabul_javobi", "yopiq", "ru", "ovoz") if v.get(a)}
                      | ({"filiallar": {str(n): [float(x) for x in p] for n, p in v["filiallar"].items()}} if v.get("filiallar") else {})
                      for k, v in yangi.items()}
         except Exception:
