@@ -167,12 +167,24 @@ class Rahbar:
         if not ishda:
             return
         yozuv = self.d["davomat"].get(kun, {})
-        for nom, dan, gacha, ish in (("keldi", "09:20", "11:00", self.kelmadi), ("reja", "09:40", "12:00", self.hafta_boshi), ("tushlik", "14:05", "14:45", self.tushlik),
+        for nom, dan, gacha, ish in (("tanishuv", "08:45", "13:00", self.tanishuv), ("keldi", "09:20", "11:00", self.kelmadi), ("reja", "09:40", "12:00", self.hafta_boshi), ("tushlik", "14:05", "14:45", self.tushlik),
                                      ("nazorat", "15:30", "16:45", self.nazorat), ("ketdi", "18:25", "19:45", self.ketmadi), ("jadval", "20:00", "23:00", self.jadval_tashla)):
             if nom not in bor and dan <= soat < gacha:
                 bor.append(nom)  # avval belgilanadi: xato bo'lsa guruhga qayta-qayta tushmasin
                 self.saqla()
                 await ish(bot, ishda, yozuv)
+
+    async def tanishuv(self, bot, ishda, yozuv):
+        """Yangi tartib birinchi kuni bir marta tushuntiriladi."""
+        if self.d["rahbar"].get("tanishuv"):
+            return
+        self.d["rahbar"]["tanishuv"] = True
+        self.saqla()
+        dam = ", ".join(f"{self.sotuvchilar[u]} {'dushanba seshanba chorshanba payshanba juma shanba yakshanba'.split()[k]} kuni" for u, k in self.jadval.items())
+        await self.rahbar_yoz(bot, html.escape(
+            f"Assalomu alaykum! Lochin akaning topshirig'i bilan bugundan sotuv bo'limining kundalik nazoratini men olib boraman.\n\n⏰ Ish {KEL} dan {KET} gacha, tushlik 13:00 dan 14:00 gacha\n🛌 Dam olish: {dam}\n"
+            "🎥 Ishga kelganda ham, ketayotganda ham shu yerga video xabar tashlang, vaqtini yozib boraman\n🎯 Ertalab reja, kechqurun qisqa hisobot so'rayman\n📌 Har topshiriqqa javobgarini belgilayman. Bajarsangiz, tugmani bosing\n\n"
+            "Kech qolsangiz yoki dam kerak bo'lsa, Lochin akaga ayting.\n🤖 Donarbek"))
 
     async def kelmadi(self, bot, ishda, yozuv):
         yoq = [u for u in ishda if not yozuv.get(u, {}).get("keldi")]

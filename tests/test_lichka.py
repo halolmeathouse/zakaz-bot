@@ -1764,7 +1764,7 @@ def test_rahbar_kun_tartibi(s, monkeypatch):
     async def f():
         qoy = rahbarli(s, monkeypatch, "2026-12-27T09:25:00+05:00")  # yakshanba: Fatxulla dam oladi
         await s.l.rahbar_tik(s.bot)
-        assert len(ichkida(s)) == 1 and "Bunyod" in ichkida(s)[0] and "Fatxulla" not in ichkida(s)[0]
+        assert len(ichkida(s)) == 2 and "Fatxulla yakshanba kuni" in ichkida(s)[0] and "Bunyod" in ichkida(s)[1] and "Fatxulla" not in ichkida(s)[1]
         qoy("2026-12-28T09:45:00+05:00"); await s.l.rahbar_tik(s.bot)
         assert [x for x in ichkida(s) if "shu haftaga rejangiz" in x]
         lochin, bunyod = ichki("", ADMIN, "Lochin"), ichki("", 5)
