@@ -468,6 +468,7 @@ class Lichka(Yordamchi, Hisobot, Qolda):
         # ANTHROPIC_API_KEY bo'lsa matn va rasmni Claude o'qiydi. Ovozni ElevenLabs (o'zbekchani eng yaxshi yozadi), bo'lmasa OpenAI eshitadi.
         self.eleven = os.environ.get("ELEVENLABS_API_KEY")
         self.ovoz_id = os.environ.get("OVOZ_ID", "JBFqnCBsd6RMkjVDRZzb")  # ElevenLabs'dagi iliq erkak ovozi (George)
+        self.ovoz_teg = os.environ.get("OVOZ_TEG", "")  # masalan [quick pace]: v4 da tezlik sozlamasi yo'q, faqat shunday teg bor
         self.ovoz_sozlama = {}  # OVOZ_SOZLAMA="0.5,0.95": barqarorlik va namunaga o'xshashlik (nusxalangan ovoz uchun)
         if os.environ.get("OVOZ_SOZLAMA"):
             barqaror, oxshash = os.environ["OVOZ_SOZLAMA"].split(",")
@@ -1957,7 +1958,7 @@ class Lichka(Yordamchi, Hisobot, Qolda):
         async with httpx.AsyncClient(timeout=60) as h:
             for urinish in range(4):  # tarif bir vaqtda 2 ta so'rovga ruxsat beradi
                 r = await h.post(f"https://api.elevenlabs.io/v1/text-to-speech/{self.ovoz_id}", params={"output_format": "opus_48000_64"},
-                                 headers={"xi-api-key": self.eleven}, json={"text": matn[:600], "model_id": "eleven_v4", **self.ovoz_sozlama})
+                                 headers={"xi-api-key": self.eleven}, json={"text": f"{self.ovoz_teg} {matn[:600]}".strip(), "model_id": "eleven_v4", **self.ovoz_sozlama})
                 if r.status_code != 429:
                     break
                 await asyncio.sleep(2 ** urinish)
