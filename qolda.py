@@ -9,6 +9,8 @@ from datetime import datetime, timedelta
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.error import BadRequest, TelegramError
 
+from yandex import YANDEX
+
 log = logging.getLogger("lichka")
 QOLDA_KUTISH = 20  # soniya: menejer zakazni bir necha xabarda yozishi va lokatsiyani ketidan tashlashi mumkin
 QOLDA_TEZ = 3  # lokatsiyasi keldi, faqat ketma-ket kelgan bo'laklari kutiladi
@@ -35,7 +37,7 @@ def uzoqlik(a, b):
 
 class Qolda:
     def qolda_bolimi(self, m):
-        return bool(self.topshiriq_id and self.mavzu_id and not self.d.get("pauza") and m.is_topic_message and m.message_thread_id == self.mavzu_id
+        return bool(self.topshiriq_id and self.mavzu_id and not self.d.get("pauza") and m.is_topic_message and m.message_thread_id in (self.mavzu_id, self.yandex_id or None)
                     and m.from_user and not m.from_user.is_bot and (self.buyuradimi(m.from_user.id) or self.menejermi(m.from_user.id) or m.from_user.id in self.d["egalar"]))
 
     async def qolda(self, m, bot, tahrir=False):
@@ -60,7 +62,8 @@ class Qolda:
                 x["bolak"][m.message_id] = matn
                 self.qolda_kut(x, bot)
             return bool(x)
-        if not zakazmi(matn):
+        yandexda = m.message_thread_id != self.mavzu_id
+        if not zakazmi(matn) or yandexda and not self.yandex_zakazimi(matn):
             # "Ertaga ertalab", telefon yoki manzil: hozirgina yozilgan yagona zakazning davomi
             x = [x for x in self.kutayotgan if x["kim"] == kim]
             if len(x) != 1 or len(matn) < 4 or "?" in matn:
@@ -71,7 +74,7 @@ class Qolda:
         self.guruh_eslab(m)
         manba = getattr(m, "forward_origin", None)
         odam = getattr(manba, "sender_user", None)
-        x = {"id": m.message_id, "bolak": {m.message_id: matn}, "kim": kim, "nuqta": None, "geo": None, "vaqt": self.hozir(),
+        x = {"id": m.message_id, "bolak": {m.message_id: matn}, "kim": kim, "nuqta": None, "geo": None, "vaqt": self.hozir(), "mavzu": m.message_thread_id,
              "ism": "" if kim in self.d["egalar"] else m.from_user.first_name, "mijoz": (odam.full_name if odam else getattr(manba, "sender_user_name", "")) or "",
              # Havola matn ichida yashirin bo'lsa yo'qolmasin
              "havola": [e.url for e in (getattr(m, "entities", None) or []) if getattr(e, "type", "") == "text_link" and e.url]}
@@ -127,7 +130,7 @@ class Qolda:
         kalit, aniq, farq, eski = None, True, "", None
         if eslatma:
             eslatma["matn"] = matn[:1500]
-            kalit, aniq, farq = await self.bot_tashlaganmi(eslatma, self.mavzu_id)
+            kalit, aniq, farq = await self.bot_tashlaganmi(eslatma, None if x["mavzu"] == self.yandex_id else self.mavzu_id)
         ch = self.d["chatlar"].get(kalit)
         # Botnikining shablondagi to'liq nusxasi: menejerniki qoladi, tasdiqlar unga ko'chadi. Noaniq bo'lsa ikkalasi ham qoladi, sotuvchilar hal qiladi.
         nusxa = bool(ch and aniq and not farq and all(q.search(matn) for q in SHABLON) and self.chati(ch["guruh_msg"]) == self.guruh_id)
@@ -139,7 +142,8 @@ class Qolda:
         if len(toliq) > 4000:
             return
         t = {**{k: v for k, v in self.d["tasdiq"].get(str(eski), {}).items() if nusxa}, "kalit": kalit if nusxa else None, "joy": self.qolda_yol(x, matn, ch if nusxa else None),
-             "tahrir": True, "chat": self.guruh_id, "qolda": toliq, "kim": x["kim"], "vaqt": self.hozir().isoformat(), "yol": not nusxa}
+             "tahrir": True, "chat": self.guruh_id, "qolda": toliq, "kim": x["kim"], "vaqt": self.hozir().isoformat(), "yol": not nusxa, "mavzu": x["mavzu"]}
+        t.pop("yandex", None)
         t.setdefault("rollar", ["menejer"])
         nuqta = x["nuqta"]
         y = await self.qolda_tashla(t, bot)
@@ -147,6 +151,8 @@ class Qolda:
             eslatma.update(id=y.message_id, tugma=y.message_id)
         if nusxa:
             ch["guruh_msg"] = y.message_id
+        if x["mavzu"] == self.yandex_id and YANDEX.search(matn):
+            self.yandex_yoz(y.message_id, self.qolda_nomi(matn), matn, kalit if nusxa else None)
         bolaklar, kech = list(x["bolak"]), x["nuqta"] != nuqta or yig() != toliq  # xabar chiqayotganda lokatsiya keldi yoki menejer matnini tuzatdi
         if x["nuqta"] != nuqta:
             t["joy"] = {"nuqta": x["nuqta"]}
@@ -173,7 +179,7 @@ class Qolda:
         self.d["tasdiq"]["0"] = t
         tugma = self.tugma("0")
         del self.d["tasdiq"]["0"]
-        y = await bot.send_message(self.guruh_id, t["qolda"], message_thread_id=self.mavzu_id, reply_markup=tugma)
+        y = await bot.send_message(self.guruh_id, t["qolda"], message_thread_id=t.get("mavzu") or self.mavzu_id, reply_markup=tugma)
         self.d["tasdiq"][str(y.message_id)] = t
         return y
 
@@ -310,8 +316,8 @@ class Qolda:
 
     async def qolda_joyi(self, m, kim, javob, bot):
         nuqta = [m.location.latitude, m.location.longitude]
-        ochiq = [x for x in self.kutayotgan if x["kim"] == kim and not x["nuqta"]]
-        chiqqan = [(i, t) for i, t in self.d["tasdiq"].items() if t.get("qolda") and t.get("kim") == kim and not t.get("geo") and not t.get("eskirgan")
+        ochiq = [x for x in self.kutayotgan if x["kim"] == kim and not x["nuqta"] and x["mavzu"] == m.message_thread_id]
+        chiqqan = [(i, t) for i, t in self.d["tasdiq"].items() if t.get("qolda") and t.get("kim") == kim and not t.get("geo") and not t.get("eskirgan") and (t.get("mavzu") or self.mavzu_id) == m.message_thread_id
                    and self.hozir() - datetime.fromisoformat(t["vaqt"]) < JOY_KUTISH]
         if javob:
             nomzod = [x for x in self.kutayotgan if javob in x["bolak"]] or [i for i, t in self.d["tasdiq"].items() if i == str(javob) and t.get("qolda")]

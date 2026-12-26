@@ -297,4 +297,8 @@ class Rahbar:
                 await self.rahbar_tik(bot)
             except Exception:
                 log.exception("Rahbar xabari chiqmadi")
+            try:
+                await self.yandex_tik(bot)
+            except Exception:
+                log.exception("Yandex nazorati ishlamadi")
             await asyncio.sleep(60)

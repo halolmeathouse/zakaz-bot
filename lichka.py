@@ -18,6 +18,7 @@ from telegram.ext import ApplicationHandlerStop, CallbackQueryHandler, CommandHa
 from hisobot import Hisobot
 from qolda import Qolda
 from rahbar import Rahbar
+from yandex import Yandex
 from yordamchi import QOIDA as RAHBAR_QOIDA, Yordamchi
 
 log = logging.getLogger("lichka")
@@ -187,7 +188,7 @@ Aytilmagan maydon bo'sh qator bo'lsin.
   Savolda "Kun aytilmasa" qatori bo'lsa, u shu mijoz uchun ustun: mijoz kunni aytmasa o'sha kunni, soatni aytmasa "10:00 dan" ni yozing ("25.12 10:00 dan").
   Mijoz o'zi aytgan kun va soat har doim ustun. Joriy zakazda kun turgan bo'lsa va mijoz uni o'zgartirmasa, kun o'zgarmaydi. Kun aytilmagani shubha emas.
   Kun aytilmasa ertangi sana; soat 00:00-05:00 da kun aytilmasa bo'sh qoldiring va yangi mijozdan qaysi kunga ekanini so'rang.
-  Shu kunning o'ziga so'rasa "24.12, Yandex orqali". Viloyatga vaqt oralig'ini qo'shmang, kun aytilmasa bo'sh qoldiring.
+  Shu kunning o'ziga so'rasa yoki mijoz yo menejer Yandexdan yuborishni aytsa "24.12, Yandex orqali" (mijoz mashinani o'zi yuborsa yoki o'zi olib ketsa bunday yozmang, izohga yozing). Viloyatga vaqt oralig'ini qo'shmang, kun aytilmasa bo'sh qoldiring.
 
 - mahsulotning narx va soni maydoni, jami, shubha faqat sotuv guruhi uchun, ularni mijozga aytmang:
   narx: 1 kg yoki 1 dona narxi so'mda. Avval kartadagi "narxlar", u yerda bo'lmasa narxlar ro'yxati. Aniq mos mahsulot topilmasa 0.
@@ -477,9 +478,10 @@ KAFE_EMAS = re.compile(r"(kim|qaysi|qayer|pul|tushdi|tushmadi|ok|xo'?p|ha|yo'?q|
 CHEK_TUGMA = InlineKeyboardMarkup([[InlineKeyboardButton("✅ Pul tushdi", callback_data="lchek")]])
 
 
-class Lichka(Yordamchi, Hisobot, Qolda, Rahbar):
+class Lichka(Yordamchi, Hisobot, Qolda, Rahbar, Yandex):
     def __init__(self, guruh_id, admin_id, malumot, model, openai_key, papka=".", ai=None, mavzu_id=None, claude=None):
         self.mavzu_id = mavzu_id
+        self.yandex_id = int(os.environ.get("YANDEX_MAVZU") or 0)  # Yandex orqali ketadigan zakazlar bo'limi
         self.guruh_id, self.admin_id, self.malumot, self.model = guruh_id, admin_id, malumot, model
         self.ovoz_model = os.environ.get("OVOZ_MODEL", "gpt-transcribe")
         # ANTHROPIC_API_KEY bo'lsa matn va rasmni Claude o'qiydi. Ovozni ElevenLabs (o'zbekchani eng yaxshi yozadi), bo'lmasa OpenAI eshitadi.
@@ -529,7 +531,7 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar):
         self.d.setdefault("ichki_tarix", [])
         self.d.setdefault("ortiqcha", {})
         self.d.setdefault("otkaz", {})
-        for k in ("qolda_geo", "kanal_joy", "joy_soraldi"):
+        for k in ("qolda_geo", "kanal_joy", "joy_soraldi", "yandex_kutish"):
             self.d.setdefault(k, {})
         self.kanal_id = int(os.environ.get("LOKATSIYA_KANAL") or 0)  # mijozlar lokatsiyasi kanali
         self.vaqtli, self.kutayotgan, self.geo_navbat, self.geo_vazifa = {}, [], {}, {}
@@ -617,6 +619,8 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar):
                 return
             await self.guruh_xabari(m, c, bool(u.edited_message))
         elif m and m.chat.id == self.guruh_id:
+            if u.message and await self.yandex_havola(m, c.bot):
+                return
             if await self.qolda(m, c.bot, not u.message):
                 return
             if self.guruh_eslab(m) and u.message:
@@ -806,6 +810,8 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar):
         self.saqla()
         if not egadan:
             self.rejala(kalit, c.bot)
+        else:
+            await self.yandex_lichkada(kalit, matn, c.bot)
 
     @staticmethod
     def doimiy_joy(ch, nuqta):
@@ -902,7 +908,7 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar):
 
     def mavzu(self, ch):
         nom = ((ch.get("karta") or {}).get("nomi", "") + " " + (ch.get("ism") or "")).lower()
-        return next((m for soz, m in self.d.get("mavzular", {}).items() if soz in nom), self.mavzu_id)
+        return next((m for soz, m in self.d.get("mavzular", {}).items() if soz in nom), self.yandex_id if self.yandexmi(ch) else self.mavzu_id)
 
     def chati(self, msg_id):
         """Bot zakazi turgan chat: sotuv guruhi yoki pauza paytida admin bilan shaxsiy chat."""
@@ -1658,7 +1664,7 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar):
         if y:
             j = await m.reply_text(y[:4000])
             self.ichki_yoz(j.message_id, "bot", y, m.from_user.id)
-
+    hozir, sodda, linkdagi_nuqta, ruschami = staticmethod(hozir), staticmethod(sodda), staticmethod(linkdagi_nuqta), staticmethod(ruschami)
     hozir, sodda, linkdagi_nuqta = staticmethod(hozir), staticmethod(sodda), staticmethod(linkdagi_nuqta)
     yol_qatori = staticmethod(lambda nuqta: [[x] for x in yol_tugmalari(nuqta)])
 
@@ -2108,6 +2114,8 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar):
         if (joy or t.get("joy") or {}).get("faqat_navigator"):
             return InlineKeyboardMarkup([yol_tugmalari((joy or t["joy"])["nuqta"])[:1]])
         qator = xarita_tugmalari(joy or t.get("joy"))
+        if havola := (t.get("yandex") or {}).get("havola"):
+            qator.append([InlineKeyboardButton("🚕 Kuryer yo'lda", url=havola)])
         if t.get("yol"):
             return InlineKeyboardMarkup(qator + ([[InlineKeyboardButton("✏️ Tahrirlash", callback_data="lq")]] if t.get("qolda") else []))
         yakka = rollari(t) == ["menejer"]
@@ -2180,7 +2188,7 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar):
         if ozgardi and t.get("qolda") and not t.get("eskirgan"):
             # Menejer yozganida bot bilmaydigan izohlar bor: ustidan yozilmaydi, o'zgarishni sotuvchi ✏️ orqali kiritadi.
             return await self.sotuvga(bot, ch, self.murojaat("⚡ Zakazini o'zgartirdi, guruhdagisini ✏️ bilan tuzating", ch, {}) + "\n🔗 " + self.havola(ch["guruh_msg"]))
-        if ozgardi and ch.get("guruh_msg") and not any(x in t for x in ROLLAR):
+        if ozgardi and ch.get("guruh_msg") and not any(x in t for x in ROLLAR) and not self.yandex_kochdi(ch, t):
             t["joy"] = self.joy(ch)
             try:
                 await bot.edit_message_text(zakaz_matni(ch), chat_id=self.chati(ch["guruh_msg"]), message_id=ch["guruh_msg"],
@@ -2200,6 +2208,8 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar):
                                    allow_sending_without_reply=True)
         ch["guruh_msg"] = m.message_id
         self.d["tasdiq"][str(m.message_id)] = {"kalit": kalit, "joy": self.joy(ch), "rollar": YANGI_ROLLAR, "tahrir": True, "chat": self.chiqish(ch)}
+        if self.yandexmi(ch) and not self.pauzada(ch):
+            self.yandex_yoz(m.message_id, ch["zakaz"]["mijoz"] or (ch.get("karta") or {}).get("nomi") or ch["ism"], ch["zakaz"]["yetkazish"], kalit)
         for x in list(self.d["tasdiq"])[:-1000]:
             del self.d["tasdiq"][x]
         self.saqla()
@@ -2344,7 +2354,10 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar):
             t["joy"] = self.joy(ch)
             self.saqla()
             try:
-                await bot.edit_message_text(zakaz_matni(ch), chat_id=m.chat.id, message_id=x["msg"], reply_markup=self.tugma(x["msg"]))
+                if self.yandex_kochdi(ch, t) and m.chat.id == self.guruh_id:
+                    await self._guruhga(x["kalit"], ch, bot, True)
+                else:
+                    await bot.edit_message_text(zakaz_matni(ch), chat_id=m.chat.id, message_id=x["msg"], reply_markup=self.tugma(x["msg"]))
             except BadRequest as e:
                 if "not modified" not in str(e).lower():
                     raise
@@ -2655,6 +2668,7 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar):
         app.add_handler(CallbackQueryHandler(self.qolda_geo_tanla, pattern="^lgeo:"))
         app.add_handler(CallbackQueryHandler(self.ichki_joy_tanla, pattern="^ljoy:"))
         app.add_handler(CallbackQueryHandler(self.qaytar, pattern="^lqay:"))
+        app.add_handler(CallbackQueryHandler(self.yandex_tanla, pattern="^lyan:"))
         app.add_handler(CallbackQueryHandler(self.xat, pattern="^lxat:"))
         app.add_handler(CallbackQueryHandler(self.hisobot_toliq, pattern="^lhis:"))
         app.add_handler(CallbackQueryHandler(self.guruh_ruxsati, pattern="^lguruh:"))

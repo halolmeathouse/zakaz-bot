@@ -76,3 +76,7 @@ Bittasi yetadi: `ANTHROPIC_API_KEY` (Claude, standart model `claude-opus-5-6`) y
 ## Sotuv rahbari
 
 `ISH_JADVALI="telegram_id:dam_kuni"` (0 dushanba ... 6 yakshanba) bo'lsa, bot sotuvchilar guruhida davomat (yumaloq video: kelgan va ketgan vaqt), kunlik jadval, reja so'rash va kunlik nazoratni olib boradi, har topshiriqqa egasini belgilaydi (`rahbar.py`). `NUSXA_ID`: mijoz savoli va shikoyat nusxasi boradigan akkaunt.
+
+## Yandex zakazlari
+
+`YANDEX_MAVZU` (sotuv guruhidagi Yandex bo'limi raqami) bo'lsa, Yandex orqali ketadigan zakaz shu bo'limga tushadi, sotuvchi u yerga qo'lda yozgani ham (telefoni bor xabar) lokatsiya tugmasi bilan bitta xabarga yig'iladi (`yandex.py`). Kuryer havolasi (`delivery.yandex.../route`) zakazga javob qilib tashlansa, mijozga yuboriladi; alohida tashlansa, qaysi zakazniki ekani sotuvchilar guruhida so'raladi. Yarim soatda havola kelmasa eslatma, 18:15 da qolganlari ro'yxati chiqadi.

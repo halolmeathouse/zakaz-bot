@@ -1810,3 +1810,81 @@ def test_ketish_videosida_aytilgan_hisobot(s, monkeypatch):
         await s.l.davomat_video(ichki(None, 5, "Bunyod", video_note=N(file_size=1)), s.c)
         assert "yozib oldim" in ichkida(s)[-1] and "uch million" in s.l.rejalar_matni()
     yur(f)
+
+
+def yandexli(s, monkeypatch, vaqt="2026-12-28T11:00:00+05:00"):
+    qoy = rahbarli(s, monkeypatch, vaqt)
+    s.l.yandex_id, s.l.mavzu_id = 25, 9
+    s.l.d["ovozlar"] = {str(MIJOZ): "Fatxulla"}
+    s.l.d["chatlar"][KALIT] = dict(tarix=[], zakaz=None, karta={"nomi": "Jet", "telefon": "+998 90 111 22 33"}, chat_id=MIJOZ, conn="c", ism="Ali")
+    return qoy
+
+
+HAV = "https://delivery.yandex.uz/route/#abc-1"
+JET = "Jet\n+998901112233\nDonar 50/50 1ta 5kg\n475.000\nYandex qiberish kerak"
+
+
+def test_yandex_bot_zakazi(s, monkeypatch):
+    async def f():
+        qoy = yandexli(s, monkeypatch); ch = s.l.d["chatlar"][KALIT]
+        ch.update(zakaz=z(yetkazish="28.12"), zakaz_vaqt=L.hozir().isoformat())
+        await s.l.guruhga(KALIT, ch, s.bot); eski = ch["guruh_msg"]
+        assert guruh(s)[-1].kwargs["message_thread_id"] == 9 and not s.l.yandex_ochiq()
+        ch["zakaz"] = z(yetkazish="28.12, Yandex orqali")  # keyin Yandex bo'ldi: bo'limi almashadi
+        await s.l.guruhga(KALIT, ch, s.bot, ozgardi=True); i = str(ch["guruh_msg"])
+        assert guruh(s)[-1].kwargs["message_thread_id"] == 25 and s.bot.delete_message.call_args.args[1] == eski and list(s.l.yandex_ochiq()) == [i]
+        n = len(ichkida(s)); await s.l.yandex_tik(s.bot); assert len(ichkida(s)) == n  # hali vaqti emas
+        qoy("2026-12-28T11:31:00+05:00"); await s.l.yandex_tik(s.bot); await s.l.yandex_tik(s.bot)
+        assert len(ichkida(s)) == n + 1 and "Jet: Yandex zakazi chiqdimi" in ichkida(s)[-1] and "Fatxulla" in ichkida(s)[-1]
+        x = N(text=HAV, caption=None, entities=None, message_id=500, message_thread_id=25, is_topic_message=True, reply_to_message=N(message_id=int(i)))
+        assert await s.l.yandex_havola(x, s.bot) and await s.l.yandex_havola(x, s.bot)
+        assert len(mijoz(s)) == 1 and HAV in mijoz(s)[0].args[1] and not s.l.yandex_ochiq()
+        assert "Havola keldi" in s.bot.edit_message_text.call_args.args[0] and HAV in str(s.l.tugma(i))
+        assert not [k for k, t in s.l.d["topshiriqlar"].items() if "chiqdimi" in t["ish"]]
+    yur(f)
+
+
+def test_yandex_qolda_zakaz(s, monkeypatch):
+    import qolda as Q
+    monkeypatch.setattr(Q, "QOLDA_KUTISH", .03); monkeypatch.setattr(Q, "QOLDA_TEZ", .02)
+    mid = iter(range(700, 800))
+    async def yoz(matn=None, geo=None, javob=None):
+        i = next(mid)
+        x = N(text=matn, caption=None, entities=None, message_id=i, from_user=N(id=EGA, is_bot=False, first_name="B"), chat=N(id=GURUH, type="supergroup"), is_topic_message=True, video_note=None,
+              message_thread_id=25, reply_to_message=javob and N(message_id=javob), location=geo and N(latitude=geo[0], longitude=geo[1]))
+        await s.l.update(N(business_connection=None, business_message=None, edited_business_message=None, message=x, my_chat_member=None, edited_message=None, deleted_business_messages=None), s.c)
+
+    async def f():
+        qoy = yandexli(s, monkeypatch)
+        monkeypatch.setattr(s.l, "bot_tashlaganmi", AsyncMock(return_value=(None, True, "")))
+        await yoz("5 kg yetmadi, tayyor emas"); await yoz(JET); await yoz(geo=(41.3, 69.3)); await asyncio.sleep(.1)
+        assert len(guruh(s)) == 1 and guruh(s)[0].kwargs["message_thread_id"] == 25 and "41.3" in str(guruh(s)[0].kwargs["reply_markup"])
+        i, = s.l.yandex_ochiq(); assert s.l.d["tasdiq"][i]["yandex"]["mijoz"] == KALIT and s.l.d["tasdiq"][i]["yandex"]["nom"] == "Jet"
+        await yoz("Boshqa\n+998907778899\nDonar 5kg\nO'zining taksisi"); await asyncio.sleep(.1)
+        assert len(guruh(s)) == 2 and list(s.l.yandex_ochiq()) == [i]  # Yandexdan emas: havola kutilmaydi
+        await yoz(HAV)  # javobsiz tashlandi: taxmin qilinmaydi
+        assert not mijoz(s) and "qaysi zakazniki" in ichkida(s)[-1]
+        tugma = s.bot.send_message.call_args.kwargs["reply_markup"].inline_keyboard[0][0]
+        q = AsyncMock(); q.data = tugma.callback_data; q.from_user = N(id=5, first_name="Bunyod")
+        await s.l.yandex_tanla(N(callback_query=q), s.c)
+        assert tugma.text == "Jet" and HAV in mijoz(s)[0].args[1] and "yuborildi" in q.edit_message_text.call_args.args[0] and not s.l.yandex_ochiq()
+        # Sotuvchi havolani lichkada o'zi yuborsa, zakaz yopiladi va mijozga takror ketmaydi
+        await yoz(JET); await asyncio.sleep(.1); assert len(s.l.yandex_ochiq()) == 1
+        await s.l.xabar(m(HAV + "2", kim=EGA, video_note=None), s.c)
+        assert not s.l.yandex_ochiq() and len(mijoz(s)) == 1
+        # Lichkasi topilmagan mijoz: havolani sotuvchi yuboradi
+        await yoz(JET.replace("Jet", "Yangi").replace("111", "555")); await asyncio.sleep(.1); i, = s.l.yandex_ochiq()
+        await yoz(HAV + "3", javob=int(i)); assert "topilmadi" in ichkida(s)[-1] and len(mijoz(s)) == 1
+        # Kechqurungi ro'yxat, "Bajarildi" bosilgani kirmaydi
+        await yoz(JET); await asyncio.sleep(.1); qoy("2026-12-28T17:00:00+05:00"); await s.l.yandex_tik(s.bot)
+        qoy("2026-12-28T18:16:00+05:00"); await s.l.yandex_tik(s.bot); assert "Havolasi kelmagan" in ichkida(s)[-1] and "Jet" in ichkida(s)[-1]
+        s.l.d["topshiriqlar"].clear(); assert not s.l.yandex_ochiq()
+    yur(f)
+
+
+def test_yandex_muddati(s, monkeypatch):
+    qoy = yandexli(s, monkeypatch, "2026-12-28T11:00:00+05:00")
+    f = lambda x: f"{s.l.yandex_muddati(x):%d.%m %H:%M}"
+    assert [f("x"), f("30.12 Yandex"), f("24.12"), f("50.50 30.70")] == ["28.12 11:30", "30.12 10:30", "28.12 11:30", "28.12 11:30"]
+    qoy("2026-12-31T20:00:00+05:00"); assert [f("x"), f("02.01")] == ["01.01 09:30", "02.01 10:30"]
+    qoy("2026-12-28T06:00:00+05:00"); assert f("x") == "28.12 09:30"
