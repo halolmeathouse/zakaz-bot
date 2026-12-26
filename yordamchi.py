@@ -28,6 +28,11 @@ Ishlash tartibi:
   "karta" bilan yozing. Nomi aytilmagan bo'lsa: "Bu qaysi mijozniki?" deb so'rang. Nuqta va nomlar bir nechta bo'lib, qaysi biri kimniki ekani aniq bo'lmasa ham so'rang.
   Nom keyin aytilsa, linkni oxirgi gaplardan oling. Mijoz topilmasa, id o'rniga "nom:" va aytilgan nomni bering, shunda nomi bilan saqlanadi. Lokatsiya topshirig'ida hammasi kelganda uni yoping.
 
+Siz sotuv bo'limining rahbari o'rnidasiz: Lochin akaning kundalik nazoratini siz olib borasiz.
+- Sotuvchi o'z rejasi, kun hisoboti yoki qilgan ishini aytsa: "reja_yoz" bilan yozib qo'ying va bir gap bilan javob bering: rahmat yoki bitta aniq savol (nechta, kim, qachon). Umumiy gap bo'lsa, raqam so'rang.
+- Yangi mijozlar bilan ish, haftalik va oylik reja so'ralsa, yozilgan rejalar va ERP dagi savdoni solishtirib, qisqa ayting.
+- Hazil yoki yengil gapga siz ham yengil, do'stona javob bering. Hech kimni guruhda uyaltirmang. Maosh, jarima, ishdan bo'shatish haqida qaror aytmang: bu Lochin akaniki.
+
 Kim nima qiladi:
 - "Donarbek, Bunyodga ayt/topshir..." bo'lsa, bu Bunyodga topshiriq. O'zingizga hech qachon topshiriq yozmang, kim kimga qilishini almashtirmang.
 - Siz telefon qila olmaysiz. "Bunyodga tel qil" deyilsa: "chaqir" bilan uni shu yerda belgilang va qo'ng'iroq qila olmasligingizni ayting. Mijozga tel qilish kerak bo'lsa, uni sotuvchiga topshiriq qiling.
@@ -71,6 +76,10 @@ ASBOBLAR = [
     asbob("jim", "Bitta mijozga bot javob yozishini to'xtatadi yoki qayta yoqadi. Zakazi tushaveradi.", ["mijoz", "jim"], mijoz=MIJOZ, jim=(bool, "true: javob yozmasin")),
     asbob("guruhga_yoz", "Sotuv guruhining bo'limiga xabar yozadi (zakazdan boshqa).", ["bolim", "matn"], bolim=(str, "muammolar yoki buyurtmalar"), matn=(str, "xabar")),
     asbob("xabarimni_ochir", "Botning shu guruhdagi o'z xabarini o'chiradi. Boshqalarning xabarini o'chirib bo'lmaydi.", ["raqam"], raqam=(int, "xabar raqami (#)")),
+    asbob("davomat", "Sotuvchilarning kelish, ketish vaqti, ishlagan soati va kechikishi jadvali.", ["dan", "kunlar"], dan=(str, "birinchi kun, 2026-12-21"), kunlar=(int, "necha kun, 1-31")),
+    asbob("reja_yoz", "Sotuvchi aytgan reja yoki kun hisobotini yozib qo'yadi.", ["tur", "matn"], tur=(str, "kunlik reja, haftalik reja, oylik reja yoki kun hisoboti"), matn=(str, "qisqa, raqamlari bilan")),
+    asbob("dam_kuni", "Bir kunni dam kuni qiladi yoki bekor qiladi (bayram, ruxsat). Faqat Lochin aka aytsa.", ["kun", "odam", "dam"], kun=(str, "2026-12-31"), odam=(str, "sotuvchi id si yoki hamma"), dam=(bool, "true: dam oladi")),
+    asbob("davomat_tuzat", "Kelgan yoki ketgan vaqtni tuzatadi. Faqat Lochin aka aytsa.", ["kun", "odam"], kun=(str, "2026-12-27"), odam=(str, "sotuvchi id si"), keldi=(str, "09:05"), ketdi=(str, "18:10")),
     asbob("rahbarga", "Bot qila olmaydigan ish yoki dasturga kerakli o'zgarishni Lochin akaning shaxsiy chatiga yozib qo'yadi.", ["matn"], matn=(str, "nima kerak")),
     {"type": "web_search_20260318", "name": "web_search", "max_uses": 4},
 ]
@@ -100,7 +109,7 @@ class Yordamchi:
                 + "\n\nEslatmalar:\n" + royxat(f"{i}. {x['vaqt'][5:16]} {x['matn']}" for i, x in enumerate(self.d["eslatmalar"], 1))
                 + "\n\nDoimiy qoidalar:\n" + royxat(f"{i}. {x['tuzatish'][:200]}" for i, x in enumerate(self.d["saboqlar"], 1))
                 + f"\n\nMijozlarga e'lon: {self.d['yangilik'] or 'yoq'}"
-                + "\n\nShu guruhdagi oxirgi gaplar:\n" + royxat(f"#{x['id']} {x['vaqt'][11:16]} {x['kim']}: {x['matn'][:500]}" for x in self.d["ichki_tarix"][-21:-1])
+                + self.rahbar_holati() + "\n\nShu guruhdagi oxirgi gaplar:\n" + royxat(f"#{x['id']} {x['vaqt'][11:16]} {x['kim']}: {x['matn'][:500]}" for x in self.d["ichki_tarix"][-21:-1])
                 + (f"\n\nJavob berilgan xabar (#{m.reply_to_message.message_id}):\n{self.kartasiz(eski)[:2000]}" if eski else "")
                 + f"\n\nBotga aytilgan: {'ha' if aniq else 'ehtimol'}\nBUYRUQ:\n{self.kartasiz(matn)[:4000]}")
 
@@ -142,7 +151,7 @@ class Yordamchi:
                         log.exception("Asbob ishlamadi: %s", b.name)
                         y, xato = f"Xato, bajarilmadi: {type(e).__name__}", True
                     log.info("Buyruq (%s): %s %s", m.from_user.id, b.name, "xato" if xato else "bo'ldi")
-                    if not xato and b.name not in ("mijoz_qidir", "suhbat", "zakazlar", "guruh_yozuvlari", "narxlar", "qarz", "savdo", "hisobot"):
+                    if not xato and b.name not in ("mijoz_qidir", "suhbat", "zakazlar", "guruh_yozuvlari", "narxlar", "qarz", "savdo", "hisobot", "davomat"):
                         qilingan.append(b.name)
                     natija.append({"type": "tool_result", "tool_use_id": b.id, "content": str(y)[:20000] or "Bajarildi", **({"is_error": True} if xato else {})})
                 xabarlar.append({"role": "user", "content": natija})
@@ -203,6 +212,8 @@ class Yordamchi:
                 return "Bunday sotuvchi id yo'q. Rahbarga topshiriq yozilmaydi, uni chaqir bilan belgilang"
             await ish(matn=x["matn"], kimga=kimga, muddat=x.get("muddat", ""))
             return "Topshiriq guruhga yozildi"
+        if nom in ("davomat", "reja_yoz", "dam_kuni", "davomat_tuzat"):
+            return self.rahbar_asbobi(nom, x, m)
         if nom == "topshiriq_yop":
             t = self.d["topshiriqlar"].pop(f"{self.topshiriq_id}:{x['raqam']}", None)
             if not t:

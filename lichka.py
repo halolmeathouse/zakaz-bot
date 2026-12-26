@@ -17,7 +17,8 @@ from telegram.ext import ApplicationHandlerStop, CallbackQueryHandler, CommandHa
 
 from hisobot import Hisobot
 from qolda import Qolda
-from yordamchi import Yordamchi
+from rahbar import Rahbar
+from yordamchi import QOIDA as RAHBAR_QOIDA, Yordamchi
 
 log = logging.getLogger("lichka")
 TZ = ZoneInfo("Asia/Tashkent")
@@ -476,7 +477,7 @@ KAFE_EMAS = re.compile(r"(kim|qaysi|qayer|pul|tushdi|tushmadi|ok|xo'?p|ha|yo'?q|
 CHEK_TUGMA = InlineKeyboardMarkup([[InlineKeyboardButton("✅ Pul tushdi", callback_data="lchek")]])
 
 
-class Lichka(Yordamchi, Hisobot, Qolda):
+class Lichka(Yordamchi, Hisobot, Qolda, Rahbar):
     def __init__(self, guruh_id, admin_id, malumot, model, openai_key, papka=".", ai=None, mavzu_id=None, claude=None):
         self.mavzu_id = mavzu_id
         self.guruh_id, self.admin_id, self.malumot, self.model = guruh_id, admin_id, malumot, model
@@ -535,6 +536,8 @@ class Lichka(Yordamchi, Hisobot, Qolda):
         self.d.setdefault("buyruq_soni", {})
         self.d.setdefault("hisobot", {})
         self.buyruq_qulfi = asyncio.Lock()
+        self.RAHBAR_QOIDA = RAHBAR_QOIDA
+        self.rahbar_sozla()
         self.d.setdefault("narx_royxati", {})
         self.kechikkan, self.tahrirda = {}, set()
         if os.environ.get("XOTAM_ID"):
@@ -583,6 +586,8 @@ class Lichka(Yordamchi, Hisobot, Qolda):
             await self.ulandi(u.business_connection, c.bot)
         elif u.business_message or u.edited_business_message:
             await self.xabar(u.business_message or u.edited_business_message, c, bool(u.edited_business_message))
+        elif u.message and u.message.chat.id in (self.guruh_id, self.topshiriq_id) and await self.davomat_video(u.message, c.bot):
+            pass
         elif u.message and u.message.chat.id in (self.guruh_id, self.admin_id) and u.message.reply_to_message and self.d["tahrir"].get(
                 str(u.message.reply_to_message.message_id), {}).get("chat", self.guruh_id) == u.message.chat.id and str(
                 u.message.reply_to_message.message_id) in self.d["tahrir"]:
@@ -1002,7 +1007,7 @@ class Lichka(Yordamchi, Hisobot, Qolda):
         qolda = t.get("qolda") and not t.get("eskirgan")
         xabar = f"❌ {kim.first_name} zakazni {ish}. Mijozga sababini yozing" + ("" if t.get("tahrir") else ", guruhda qo'lda yozilgan zakazni ham o'chiring")
         await self.topshiriq_ber(bot, self.topshiriq_id, f"{xabar}\n\n{t['qolda'] if qolda else zakaz_matni(ch) if joriy else matn}",
-                                 tugma=InlineKeyboardButton("↩️ Guruhga qaytarish", callback_data=f"lqay:{i}") if joriy or qolda else None)
+                                 tugma=InlineKeyboardButton("↩️ Guruhga qaytarish", callback_data=f"lqay:{i}") if joriy or qolda else None, ch=ch)
         if joriy or qolda:
             self.d["otkaz"][str(i)] = {"kalit": t["kalit"], **({k: ch.get(k) for k in ("zakaz", "zakaz_vaqt", "asl")} if joriy else {}),
                                        **({"qolda": {k: v for k, v in t.items() if k not in ROLLAR}} if qolda else {})}
@@ -1759,7 +1764,10 @@ class Lichka(Yordamchi, Hisobot, Qolda):
         self.tahrirda.add(y)
         y.add_done_callback(self.tahrirda.discard)
 
-    async def topshiriq_ber(self, bot, chat, ish, kimga="", muddat="", mavzu=None, belgila=None, tugma=None):
+    async def topshiriq_ber(self, bot, chat, ish, kimga="", muddat="", mavzu=None, belgila=None, tugma=None, ch=None):
+        masul = self.javobgar(ch) if self.jadval and not kimga and chat == self.topshiriq_id and not ish.startswith("⏰") else ""
+        if masul:  # egasi belgilanadi, lekin boshqa sotuvchi ham yopa oladi
+            belgila = {**(belgila or {}), masul: self.sotuvchilar[masul]}
         kim = f'<a href="tg://user?id={kimga}">{html.escape(self.sotuvchilar[kimga])}</a>: ' if kimga else ""
         asosiy = html.escape(ish[:3500])
         if ish.startswith("🆘"):
@@ -1770,7 +1778,7 @@ class Lichka(Yordamchi, Hisobot, Qolda):
             matn += "\n\n👉 " + ", ".join(f'<a href="tg://user?id={i}">{html.escape(nom)}</a>' for i, nom in belgila.items())
         y = await bot.send_message(chat, matn, parse_mode="HTML", message_thread_id=mavzu,
                                    reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("✅ Bajarildi", callback_data="ltop")]] + ([[tugma]] if tugma else [])))
-        self.d["topshiriqlar"][f"{chat}:{y.message_id}"] = {"html": matn, "ish": ish[:200], "kimga": kimga, "muddat": muddat, "vaqt": hozir().isoformat(), "id": y.message_id}
+        self.d["topshiriqlar"][f"{chat}:{y.message_id}"] = {"html": matn, "ish": ish[:200], "kimga": kimga, "masul": masul, "muddat": muddat, "vaqt": hozir().isoformat(), "id": y.message_id}
         if chat == self.topshiriq_id:
             self.ichki_yoz(y.message_id, "bot", ish)
         for k in list(self.d["topshiriqlar"])[:-500]:
@@ -1784,7 +1792,7 @@ class Lichka(Yordamchi, Hisobot, Qolda):
         x = self.d["topshiriqlar"].get(kalit)
         if not x:
             return await q.answer("Bu topshiriq yopilgan")
-        if x["kimga"] and q.from_user.id not in (int(x["kimga"]), self.admin_id):
+        if x["kimga"] and q.from_user.id not in (int(x["kimga"]), self.admin_id) and (not self.jadval or x["kimga"] in self.ishdagilar()):
             return await q.answer(f"Bu {self.sotuvchilar.get(x['kimga'], 'boshqa sotuvchi')}ning topshirig'i", show_alert=True)
         del self.d["topshiriqlar"][kalit]
         self.saqla()
@@ -1830,6 +1838,8 @@ class Lichka(Yordamchi, Hisobot, Qolda):
         chat, mavzu = (self.admin_id, None) if sinov else (self.guruh_id, self.muammo_id)
         try:
             y = await self.topshiriq_ber(bot, chat, matn, mavzu=mavzu, belgila=dict(x for t in (*turlar, "har_muammo") for x in self.masul.get(t, [])))
+            if not sinov:
+                await self.nusxa(bot, matn)
         except TelegramError:
             log.exception("Shikoyat Muammolar bo'limiga ketmadi")
             return await self.sotuvga(bot, ch, matn)
@@ -1845,7 +1855,9 @@ class Lichka(Yordamchi, Hisobot, Qolda):
         if self.topshiriq_id:
             sinov = ch["chat_id"] in self.d["sinov_mijoz"]
             try:
-                y = await self.topshiriq_ber(bot, self.admin_id if sinov else self.topshiriq_id, matn, belgila=dict(self.masul.get("topshiriq", [])))
+                y = await self.topshiriq_ber(bot, self.admin_id if sinov else self.topshiriq_id, matn, belgila=dict(self.masul.get("topshiriq", [])), ch=ch)
+                if not sinov:
+                    await self.nusxa(bot, matn)
                 # Sotuvchi shu xabarga javob yozsa, bot qaysi mijoz haqida ekanini biladi.
                 for t in self.d["topshiriqlar"].values() if not sinov else ():
                     if t.get("id") == y.message_id:
@@ -2622,6 +2634,7 @@ class Lichka(Yordamchi, Hisobot, Qolda):
         for x in self.d["eslatmalar"]:
             self.eslatmani_kut(x, app.bot)
         self.hisobot_vazifasi = asyncio.create_task(self.hisobot_kut(app.bot))
+        self.rahbar_vazifasi = asyncio.create_task(self.rahbar_kut(app.bot))
         for kalit, ch in self.d["chatlar"].items():
             if ch.get("kutmoqda"):
                 self.rejala(kalit, app.bot)

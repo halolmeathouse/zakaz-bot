@@ -1721,3 +1721,83 @@ def test_kuniga_bitta_salom(s):
         assert s.l.salomli(ch, "Ali aka, zakaz qabul qilindi") == "Assalomu alaykum, Ali aka! Yaxshimisiz?\n\nZakaz qabul qilindi"
         assert s.l.salomli(ch, "Ваш заказ принят").startswith("Здравствуйте!")
     yur(f)
+
+
+def rahbarli(s, monkeypatch, vaqt="2026-12-28T09:12:00+05:00"):
+    """Dushanba: ikkala sotuvchi ishda. 5 Bunyod shanba, 6 Fatxulla yakshanba dam oladi."""
+    from datetime import datetime
+    soat = N(v=datetime.fromisoformat(vaqt))
+    s.l.topshiriq_id, s.l.sotuvchilar, s.l.jadval, s.l.nusxa_id = -8, {"5": "Bunyod", "6": "Fatxulla"}, {"5": 5, "6": 6}, 77
+    s.l.hozir = lambda: soat.v
+    def qoy(v): soat.v = datetime.fromisoformat(v)
+    return qoy
+
+
+def ichkida(s): return [a.args[1].replace("&#x27;", "'") for a in s.bot.send_message.call_args_list if a.args[0] == -8]
+
+
+def test_davomat_video_va_jadval(s, monkeypatch):
+    async def f():
+        qoy = rahbarli(s, monkeypatch)
+        s.l.d["topshiriqlar"]["-8:1"] = dict(ish="Giro: lokatsiya", kimga="", masul="5", vaqt="2026-12-28T08:00:00+05:00")
+        v = lambda uid, ism, **k: ichki(None, uid, ism, video_note=N(file_size=1), **k)
+        assert await s.l.davomat_video(v(5, "Bunyod"), s.bot) and await s.l.davomat_video(v(6, "Fatxulla"), s.bot)
+        a, b = ichkida(s)
+        assert "keldingiz: 09:12 (12 daqiqa kech)" in a and "Giro" in a and "Giro" not in b
+        qoy("2026-12-28T12:00:00+05:00")
+        assert not await s.l.davomat_video(v(5, "Bunyod"), s.bot)  # kun o'rtasidagi video oddiy gap
+        assert not await s.l.davomat_video(v(9, "Begona"), s.bot)
+        qoy("2026-12-28T18:30:00+05:00")
+        await s.l.davomat_video(v(5, "Bunyod"), s.bot)
+        assert "ketdingiz: 18:30. Bugun 8 soat 18 daqiqa" in ichkida(s)[-1]
+        await s.l.rahbar_tik(s.bot)
+        assert "Fatxulla" in ichkida(s)[-1] and "Bunyod" not in ichkida(s)[-1]  # faqat ketish videosi yo'q odam
+        n = len(ichkida(s)); await s.l.rahbar_tik(s.bot)
+        assert len(ichkida(s)) == n
+        qoy("2026-12-28T20:01:00+05:00"); await s.l.rahbar_tik(s.bot)
+        assert "Bunyod: 09:12 - 18:30, 8 soat 18 daqiqa, 12 daqiqa kech keldi, 30 daqiqa ko'p ishladi" in ichkida(s)[-1] and "Fatxulla: 09:12 - ?" in ichkida(s)[-1]
+        assert "Jami" in s.l.davomat_davri(s.l.hozir(), 1)
+    yur(f)
+
+
+def test_rahbar_kun_tartibi(s, monkeypatch):
+    async def f():
+        qoy = rahbarli(s, monkeypatch, "2026-12-27T09:25:00+05:00")  # yakshanba: Fatxulla dam oladi
+        await s.l.rahbar_tik(s.bot)
+        assert len(ichkida(s)) == 1 and "Bunyod" in ichkida(s)[0] and "Fatxulla" not in ichkida(s)[0]
+        qoy("2026-12-28T09:45:00+05:00"); await s.l.rahbar_tik(s.bot)
+        assert [x for x in ichkida(s) if "shu haftaga rejangiz" in x]
+        lochin, bunyod = ichki("", ADMIN, "Lochin"), ichki("", 5)
+        assert "faqat Lochin" in s.l.rahbar_asbobi("dam_kuni", dict(kun="2026-12-31", odam="hamma", dam=True), bunyod)
+        assert s.l.rahbar_asbobi("dam_kuni", dict(kun="2026-12-31", odam="hamma", dam=True), lochin) == "Bajarildi"
+        n = len(ichkida(s)); qoy("2026-12-31T09:25:00+05:00"); await s.l.rahbar_tik(s.bot)
+        assert len(ichkida(s)) == n and not s.l.ishdagilar()
+        s.l.rahbar_asbobi("reja_yoz", dict(tur="kunlik reja", matn="3 ta yangi mijoz"), bunyod)
+        assert "3 ta yangi mijoz" in s.l.rahbar_holati()
+    yur(f)
+
+
+def test_topshiriq_mijoz_egasiga_tushadi(s, monkeypatch):
+    async def f():
+        qoy = rahbarli(s, monkeypatch)
+        s.l.d["ovozlar"] = {"900": "Fatxulla"}
+        ch = dict(chat_id=900, ism="Ali", karta={}, tarix=[])
+        await s.l.sotuvga(s.bot, ch, "❓ Savol")
+        assert 'id=6">Fatxulla' in ichkida(s)[-1] and s.bot.send_message.call_args_list[-1].args[0] == 77  # nusxa akkauntga
+        qoy("2026-12-27T10:00:00+05:00"); await s.l.sotuvga(s.bot, ch, "❓ Savol")
+        assert 'id=5">Bunyod' in ichkida(s)[-1]  # egasi damda
+    yur(f)
+
+
+def test_rahbar_nazorati(s, monkeypatch):
+    async def f():
+        rahbarli(s, monkeypatch, "2026-12-28T15:31:00+05:00")
+        s.l.d["davomat"]["2026-12-28"] = {"5": {"keldi": "09:00"}}
+        s.ai.navbat = ["<<5>>, Giro nima bo'ldi?"]
+        sorov = []
+        async def create(**k):
+            sorov.append(k); return N(stop_reason="end_turn", content=[N(type="text", text=s.ai.navbat.pop(0))])
+        s.l.claude = N(beta=N(messages=N(create=create)))
+        await s.l.rahbar_tik(s.bot); await s.l.rahbar_tik(s.bot)
+        assert len(sorov) == 1 and ichkida(s)[-1] == '💼 <a href="tg://user?id=5">Bunyod</a>, Giro nima bo\'ldi?'
+    yur(f)

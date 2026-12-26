@@ -72,3 +72,7 @@ Bot tokeni va AI kalitini serverning o'zida so'raydi. Keyingi safar `bash ornati
 ## AI kaliti
 
 Bittasi yetadi: `ANTHROPIC_API_KEY` (Claude, standart model `claude-opus-5-6`) yoki `OPENAI_API_KEY` (`gpt-6-luna`). Ovozli va videoxabarlarni `ELEVENLABS_API_KEY` bo'lsa ElevenLabs (Scribe v3), bo'lmasa OpenAI eshitadi. Ikkalasi ham bo'lmasa, bot mijozdan yozib yuborishni so'raydi. Kalitni qo'shish: `bash ornatish.sh ovoz`. Videoning ovozi va bitta kadri o'qiladi. Admin yoki menejer ovozni botning o'ziga forward qilsa, bot matnini yozib beradi. `/sinovmijoz`: admin akkaunti lichkada mijoz bo'lib sinaydi. `/ovozlijavob`: ovoz yuborgan mijozlarga ovozli javob (matni tagida), boshida faqat sinov mijoziga; ovozni `OVOZ_ID` (bir nechta bo'lsa `Ism:id,Ism:id`: har mijozga doim bitta ovoz, yangisi mijozi kam ovozga tushadi, kartadagi `ovoz` ustun), uning barqarorligi va namunaga o'xshashligini `OVOZ_SOZLAMA` (masalan `0.5,0.95`), tezligini `OVOZ_TEG` (masalan `[quick pace]`) belgilaydi. Modelni `AI_MODEL` bilan almashtirish mumkin.
+
+## Sotuv rahbari
+
+`ISH_JADVALI="telegram_id:dam_kuni"` (0 dushanba ... 6 yakshanba) bo'lsa, bot sotuvchilar guruhida davomat (yumaloq video: kelgan va ketgan vaqt), kunlik jadval, reja so'rash va kunlik nazoratni olib boradi, har topshiriqqa egasini belgilaydi (`rahbar.py`). `NUSXA_ID`: mijoz savoli va shikoyat nusxasi boradigan akkaunt.

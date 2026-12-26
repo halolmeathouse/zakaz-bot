@@ -250,7 +250,7 @@ class Qolda:
         self.d["joy_soraldi"][self.sodda(nom)] = self.hozir().isoformat()
         for k in list(self.d["joy_soraldi"])[:-300]:
             del self.d["joy_soraldi"][k]
-        y = await self.topshiriq_ber(bot, self.topshiriq_id, f"📍 {nom}: zakazi lokatsiyasiz tashlandi. Lokatsiyasini shu xabarga javob qilib tashlang\n🔗 {self.havola(i)}")
+        y = await self.topshiriq_ber(bot, self.topshiriq_id, f"📍 {nom}: zakazi lokatsiyasiz tashlandi. Lokatsiyasini shu xabarga javob qilib tashlang\n🔗 {self.havola(i)}", ch=ch)
         self.d["topshiriqlar"][f"{self.topshiriq_id}:{y.message_id}"]["joy"] = {"msg": i, "nom": nom}
         self.saqla()
 
