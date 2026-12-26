@@ -273,7 +273,7 @@ def test_nomsiz_mahsulot_belgilanadi(s):
     async def f():
         s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z(mahsulotlar=[{"nomi": "?", "miqdor": "5 kg"}]))]
         await s.l.xabar(m("5 kg qo'shib qo'ying"), s.c); await asyncio.sleep(.08)
-        assert "aniqlanmoqda" in guruh(s)[0].args[1]
+        assert "\n? 5 kg\n" in guruh(s)[0].args[1]
     yur(f)
 
 
@@ -689,13 +689,15 @@ def test_guruh_matni():
     asl = L.zakaz_matni(zakaz(yetkazish="24.12 10:00-14:00", izoh="bo'yi kaltaroq bo'lsin", shubha=True))
     assert asl == ("📄 Yangi buyurtma\n\nMijoz: Test Kafe (B)\n\nKotlet 120gr 100 ta\n\nBuyurtma sanasi: 23.12\nYetkazib berish: 24.12\n\n"
                    "Jami to'lov:\nTelefon: 901112233\nManzil: Keles\n\nIzoh: bo'yi kaltaroq bo'lsin")  # narxi kelishilmagan: jami bo'sh, mijozning gapi yo'q
-    for a, b in (("", ""), ("24.12 10:00 dan", " 24.12"), ("24.12 14:00-19:00", " 24.12 tushdan keyin"), ("24.12 09:00", " 24.12 09:00"), ("24.12, Yandex orqali", " 24.12, Yandex orqali")):
+    for a, b in (("", ""), ("24.12 10:00 dan", " 24.12"), ("24.12 14:00-19:00", " 24.12 tushdan keyin"), ("24.12 09:00", " 24.12 09:00"), ("24.12, Yandex orqali", " 24.12, Yandex orqali"), ("26.12 09:00 Yunusobod, 10:00 dan Sergeli", " 26.12 09:00 Yunusobod, 10:00 dan Sergeli")):
         assert f"Yetkazib berish:{b}\n" in L.zakaz_matni(zakaz(yetkazish=a))
     assert "Jami to'lov: 950.000 so'm\n" in L.zakaz_matni(zakaz(jami=950000))
     assert "Jami to'lov: 1.020.000 so'm\n" in L.zakaz_matni(zakaz({"karta": {"nomi": "T", "manzil": "K", "narxlar": {"kotlet 120 gr": 10200}}}))
     nom = lambda k, ism, **y: L.mijoz_nomi(zakaz({"karta": k, "ism": ism}, **y))
     assert [nom({"nomi": "Fast Way"}, "Fast way Chilonzor"), nom({"nomi": "Dots"}, "Ali", mijoz="Eco Mood"), nom({}, "Ali"), nom({"nomi": "Tarmoq", "filiallar": {"A": [1, 2]}}, "Ali", mijoz="Tarmoq A")] == [
         "Fast Way", "Dots, Eco Mood (Ali)", "Ali", "Tarmoq A"]
+    assert nom({"nomi": "BekNaZaR (Bardankol)"}, "BekNaZaR Kalsho") == "BekNaZaR (Bardankol)"
+    assert "\nDonar 5 kg\n" in L.zakaz_matni(zakaz(mahsulotlar=[{"nomi": "Donar (nisbati aytilmagan)", "miqdor": "5 kg", "narx": 0, "soni": 0}]))
 
 
 def test_taxmin_faqat_2_1_ga(s, monkeypatch):
@@ -824,7 +826,7 @@ def test_mijoz_narxi_va_narxsiz(s):
         assert "Yoki" not in u.effective_message.reply_text.call_args.args[0] and not s.l.d["narx_royxati"]  # nomi juda qisqa
         await s.l.narx(buyruq("/narx Darxan Burger; Donar 50/50; 93 000"), s.c)
         ch = zakaz({"karta": {"nomi": "MaxWay Chilonzor"}}); s.l.narx_tayyorla(ch)
-        assert "Jami" not in L.zakaz_matni(ch)
+        assert "Jami to'lov:\n" in L.zakaz_matni(ch)  # narxsiz mijozda bo'sh
         ch = zakaz({"karta": {"nomi": "Darxan burger"}}, mahsulotlar=[{"nomi": "Donar 50/50 go'sht", "miqdor": "10 kg", "narx": 93000, "soni": 10}])
         s.l.narx_tayyorla(ch)
         assert ch["karta"]["narxlar"] == {"Donar 50/50": 93000} and "Jami to'lov: 930.000 so'm" in L.zakaz_matni(ch)

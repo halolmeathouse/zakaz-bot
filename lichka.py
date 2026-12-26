@@ -174,7 +174,7 @@ Aytilmagan maydon bo'sh qator bo'lsin.
   Aniq bo'lmasa mijoz yozganini o'zicha qoldiring. "pishgan", "xom", "yog'li", "60 sm" kabi belgilar nomida qolsin.
 - "Mijoz kartasi"dagi izoh sotuv bo'limining qoidasi: mijoz mahsulot yoki turini aytmasa, shu izohdan to'ldiring.
 - Mahsulot aytilib, turi yoki hajmi aytilmasa va karta izohida ham bo'lmasa: "Oldingi zakaz"dagi shu mahsulotning turi va hajmini oling.
-  U yerda ham bo'lmasa: naggets, strips va bayts "klassik", kotlet "100gr". Donarning nisbati esa taxmin qilinmaydi: "Donar (nisbati aytilmagan)" deb yozing va yangi mijozdan so'rang.
+  U yerda ham bo'lmasa: naggets, strips va bayts "klassik", kotlet "100gr". Donarning nisbati esa taxmin qilinmaydi: nomi "Donar" bo'lsin, noaniq ga "nisbati aytilmagan" deb yozing va yangi mijozdan so'rang.
   Shunday to'ldirsangiz shubha true bo'lsin va javobda to'liq nomini ayting, mijoz adashganini ko'rsa tuzatadi. "Oldingi zakaz"dan miqdor, sana va mijoz aytmagan mahsulotni olmang;
   faqat mijoz "avvalgisidek", "har doimgidek" desa, mahsulot va miqdorni ham oling.
   Karta izohi ham yo'q va faqat miqdor aytilib, mahsulot aytilmagan bo'lsa ("yana 5 kg qo'shing"), nomi "?" bo'lsin va yangi mijozdan qaysi mahsulot ekanini so'rang.
@@ -330,14 +330,17 @@ def zakaz_matni(ch, sarlavha=""):
         return "\n".join(x for x in q if x)[:4000]
     izoh = ". ".join(x for x in ("Yangi mijoz" if yangi else "", z["izoh"].strip(" ."), z["tolov"]) if x)
     q = [f"📄 {sarlavha.strip(' :') or 'Yangi buyurtma'}", "", f"Mijoz: {mijoz_nomi(ch)}", ""]
-    q += asl_qatorlar(ch) if k.get("asl_nom") else [f"{m['nomi'].strip(' ?') or 'Mahsuloti aniqlanmoqda'} {m['miqdor'] or '(miqdori aniqlanmoqda)'}" for m in z["mahsulotlar"]]
+    q += asl_qatorlar(ch) if k.get("asl_nom") else [f"{NOANIQ_NOM.sub('', m['nomi']) or '?'} {m['miqdor']}" for m in z["mahsulotlar"]]
     q += ["", f"Buyurtma sanasi: {datetime.fromisoformat(ch['zakaz_vaqt']):%d.%m}", f"Yetkazib berish: {yetkazish_kuni(z['yetkazish'])}", ""]
-    q += [f"{nom}: {x}" for nom, x in (("Jami to'lov", None if k.get("narxsiz") and not z.get("jami") else jami_matni(z, k)),
+    q += [f"{nom}: {x}" for nom, x in (("Jami to'lov", jami_matni(z, {} if k.get("narxsiz") else k)),
                                        ("Telefon", z["telefon"] or k.get("telefon") or (f"@{ch['username']}" if ch.get("username") else "")),
-                                       ("Manzil", z["manzil"] or k.get("manzil") or "")) if x is not None]
+                                       ("Manzil", z["manzil"] or k.get("manzil") or ""))]
     if izoh:
         q += ["", f"Izoh: {izoh}"]
     return "\n".join(x.rstrip() for x in q)[:4000]
+
+
+NOANIQ_NOM = re.compile(r"\s*\([^)]*(?:aytilmagan|noaniq|aniqlan)[^)]*\)", re.I)
 
 
 def mijoz_nomi(ch):
@@ -348,13 +351,16 @@ def mijoz_nomi(ch):
     nomlar = [x for x in (k.get("nomi"), z["mijoz"]) if x]
     if len(nomlar) == 2 and (sodda(nomlar[0]) in sodda(nomlar[1]) or sodda(nomlar[1]) in sodda(nomlar[0])):
         nomlar.pop()
-    if nomlar and (k.get("faqat_zakaz") or any(sodda(ism) in sodda(x) or sodda(x) in sodda(ism) for x in nomlar)):
+    sozlar = {sodda(x) for x in re.findall(r"\w{4,}", ism)}
+    if nomlar and (k.get("faqat_zakaz") or any(sodda(x) in sodda(ism) or any(soz in sodda(x) for soz in sozlar) or sodda(ism) in sodda(x) for x in nomlar)):
         ism = ""
     return ", ".join(nomlar) + (f" ({ism})" if nomlar and ism else ism)
 
 
 def yetkazish_kuni(x):
     """Faqat kuni. Mijoz soat aytmaganda qo'yiladigan odatdagi oraliq yozilmaydi, o'zi aytgan soat qoladi."""
+    if len(re.findall(r"\d:\d\d", x)) > (2 if re.search(r"\d:\d\d\s*-\s*\d", x) else 1):
+        return x.strip()  # filiallarga har xil soat aytilgan
     x = re.sub(r"\s*(\b10:00\s*-\s*14:00\b|\b10:00 dan\b)", "", x)
     return re.sub(r"\b14:00\s*-\s*19:00\b", "tushdan keyin", x).strip(" ,")
 
