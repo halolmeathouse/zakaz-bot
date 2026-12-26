@@ -64,9 +64,9 @@ ZAKAZ_SXEMA = {
                 "properties": {"raqam": {"type": "integer"}, "summa": {"type": "integer"}, "sana": {"type": "string"}, "izoh": {"type": "string"}}}},
             "zakaz": {
                 "type": "object", "additionalProperties": False,
-                "required": ["mijoz", "telefon", "manzil", "yetkazish", "tolov", "mahsulotlar", "izoh", "jami", "shubha"],
+                "required": ["mijoz", "telefon", "manzil", "yetkazish", "tolov", "mahsulotlar", "izoh", "noaniq", "jami", "shubha"],
                 "properties": {
-                    **{k: {"type": "string"} for k in ("mijoz", "telefon", "manzil", "yetkazish", "tolov", "izoh")},
+                    **{k: {"type": "string"} for k in ("mijoz", "telefon", "manzil", "yetkazish", "tolov", "izoh", "noaniq")},
                     "jami": {"type": "integer"}, "shubha": {"type": "boolean"},
                     "mahsulotlar": {"type": "array", "items": {
                         "type": "object", "additionalProperties": False, "required": ["nomi", "miqdor", "narx", "soni"],
@@ -139,7 +139,7 @@ holat:
   "To'xtatib turing", "bugunga kerak emas", "faqat ... bo'lsa chiqaring" ham zakaz_ozgardi: mahsulotlar qoladi,
   izoh "⏸ TO'XTATIB TURISH:" yoki "SHART:" deb boshlanadi va mijoz gapi yoziladi
 - shikoyat: mahsulot sifati, kam kelgan yoki adashgan mahsulot, kech qolgan yetkazish haqida norozilik.
-  Bitta xabarda zakaz ham bo'lsa, zakaz holatini tanlang, shikoyatni izohga yozing va mazmun, mijoz_gapi, muammo_turi ni ham shikoyat uchun to'ldiring
+  Bitta xabarda zakaz ham bo'lsa, zakaz holatini tanlang, shikoyatni izohga yozmang, mazmun, mijoz_gapi, muammo_turi ni ham shikoyat uchun to'ldiring
 - savol: mijozga sotuv bo'limi javob berishi kerak bo'lgan savol ("zakazim qachon keladi", "bugun yetkazasizlarmi", "bormi"),
   siz esa aniq javobni bilmaysiz. U guruhga chiqadi. Javobda savolini sotuv bo'limiga yetkazganingizni ayting.
   Zakazsiz narx so'ralsa va javobingizda narxni menejer aytadi desangiz ham "savol". Umuman, javobda menejer yozadi yoki
@@ -178,9 +178,11 @@ Aytilmagan maydon bo'sh qator bo'lsin.
   Shunday to'ldirsangiz shubha true bo'lsin va javobda to'liq nomini ayting, mijoz adashganini ko'rsa tuzatadi. "Oldingi zakaz"dan miqdor, sana va mijoz aytmagan mahsulotni olmang;
   faqat mijoz "avvalgisidek", "har doimgidek" desa, mahsulot va miqdorni ham oling.
   Karta izohi ham yo'q va faqat miqdor aytilib, mahsulot aytilmagan bo'lsa ("yana 5 kg qo'shing"), nomi "?" bo'lsin va yangi mijozdan qaysi mahsulot ekanini so'rang.
-- Miqdorlar zid bo'lib, qaysi biri to'g'riligi aytilmasa ("5 kilo", keyin "ellik kilo"), miqdor bo'sh, soni 0 bo'lsin, izohga "5 yoki 50 kg" deb yozing
+- Miqdorlar zid bo'lib, qaysi biri to'g'riligi aytilmasa ("5 kilo", keyin "ellik kilo"), miqdor bo'sh, soni 0 bo'lsin, noaniq ga "5 yoki 50 kg" deb yozing
   va yangi mijozdan qaysi biri to'g'riligini so'rang. "yo'q, 50 kilo bo'lsin", "yana 5 kg" kabi aniq o'zgartirish zid emas.
-- izoh: o'rash, taksi, "avvalgisidek" kabi muhim qo'shimcha gap. Juda qisqa yozing (10 so'zgacha), boshqa maydonda borini takrorlamang.
+- izoh: ishlab chiqarish va yetkazib berish xodimlari o'qiydi. Faqat zakazni tayyorlash yoki yuborishga kerakli ko'rsatma: "bo'yi kaltaroq bo'lsin", "taksi mijozdan", "naqd to'lov".
+  Sizning so'zingiz bilan, 10 so'zgacha. Mijoz gapini ko'chirmang, "mijoz aytdi", "dedi" demang, sotuvchi ismi, iltimos, salom, shikoyat, savol va noaniqlikni bu yerga yozmang. Kerak bo'lmasa bo'sh.
+- noaniq: faqat sotuvchilar o'qiydi. Nimasi noaniq yoki nimani taxmin qilganingiz, juda qisqa: "kotlet turi aytilmagan, 100gr deb yozdim". Bo'lmasa bo'sh.
 - yetkazish: juda qisqa, "24.12 09:00" ko'rinishida; soat aytilmasa faqat sana. "ertaga" kabi so'zni sanaga aylantiring.
   Soat 00:00-05:00 da "ertaga" noaniq: "24.12 (ertaga dedi)" deb yozing. Filiallarga vaqt har xil bo'lsa: "24.12 09:00 Yunusobod, 12:00 Sergeli".
   Toshkentga yetkazish vaqti 10:00-14:00 (odatdagisi) yoki 14:00-19:00, zakaz bir kun oldin olinadi:
@@ -211,7 +213,7 @@ Uslub: tajribali, zukko va samimiy sotuv menejeridek. Bu uslub pastdagi qoidalar
 - Yangi mijoz ikkilansa, ehtiyojiga mos bitta mahsulotni sababi bilan tavsiya qiling. Bosim o'tkazmang, yolg'on shoshiltirish ("oxirgi qoldi") va aldov ishlatmang.
 - ENG MUHIM: "Mijoz turi: doimiy" bo'lsa, unga HECH QANDAY savol bermang va hech narsa so'ramang (mahsulot, miqdor, nisbat, kun, manzil, lokatsiya, nom, telefon, chek).
   Istisno: rekvizit berganda chekini yuborishini va buzilgan mahsulotni ishlatmasligini aytish mumkin. Doimiy mijozda noaniq joyni menejer aniqlaydi: zakazda shubha true bo'lsin,
-  izohga nimasi noaniqligini juda qisqa yozing, javobda esa zakazni aytganicha takrorlab, sotuv bo'limiga yuborilganini ayting. Xabarining ma'nosi umuman tushunarsiz bo'lsa,
+  noaniq ga nimasi noaniqligini juda qisqa yozing, javobda esa zakazni aytganicha takrorlab, sotuv bo'limiga yuborilganini ayting. Xabarining ma'nosi umuman tushunarsiz bo'lsa,
   holat "savol" bo'lsin va javobda xabarini sotuv bo'limiga yetkazganingizni ayting, xolos.
   Yagona boshqa istisno: "So'ralsin" qatori bo'lsa (zakaz, salom, rahmat, chek yoki oddiy savolda), avval gapiga javob bering, javob oxirida bitta iliq gap bilan o'sha narsani so'rang: kuryer adashmasligi uchun
   Telegram orqali lokatsiya, telefon bo'lsa kuryer bog'lanishi uchun raqam. Mijoz xafa, shoshilayotgan yoki shikoyat qilayotgan bo'lsa, so'ramang.
@@ -259,6 +261,7 @@ Menejer aytmagan narsaga tegmang: nomlar, miqdorlar va boshqa maydonlar o'z holi
 - narx: 1 kg yoki 1 dona narxi so'mda. Menejer aytgani, bo'lmasa kartadagi "narxlar", bo'lmasa narxlar ro'yxati; topilmasa 0. "98 ming" = 98000.
 - soni: narx birligidagi umumiy miqdor ("8 ta, 30 kg dan" = 240), noaniq bo'lsa 0.
 - jami: menejer umumiy summani o'zi aytsa shu son. Aytmasa: mahsulot yoki narx o'zgargan bo'lsa 0, o'zgarmasa avvalgisi.
+- noaniq: bo'sh. izoh: faqat zakazni tayyorlash yoki yuborishga kerakli qisqa ko'rsatma.
 - shubha: false.
 narxlar: faqat menejer shu tuzatishda o'zi aytgan 1 kg yoki 1 dona narxlari, bo'lmasa bo'sh ro'yxat.
 tushunarli: gap zakazga tuzatish bo'lmasa yoki nimani o'zgartirish noaniq bo'lsa false."""
@@ -275,7 +278,7 @@ def yangimi(ch):
 def noaniqmi(z):
     # Faqat mahsulot yoki miqdor noma'lum bo'lsa: tur va nisbat kartadan olinadi, ular uchun odam bezovta qilinmaydi.
     return any(m["nomi"].strip() in ("", "?") or not m["miqdor"].strip() for m in z["mahsulotlar"]) or bool(
-        z.get("shubha") and re.search(r"miqdor|nechta|\d[^.\n]{0,12}\byoki\b|\byoki\b\s*\d", z["izoh"].lower()))
+        z.get("shubha") and re.search(r"miqdor|nechta|\d[^.\n]{0,12}\byoki\b|\byoki\b\s*\d", (z.get("noaniq") or z["izoh"]).lower()))
 
 
 def miqdorlar(z):
@@ -284,17 +287,10 @@ def miqdorlar(z):
 
 
 def jami_matni(z, karta):
-    """Jami narx. Mijozning kelishilgan narxi bilinmasa, ro'yxat narxida taxminan."""
-    if z.get("jami"):
-        return f"{z['jami']:,} so'm".replace(",", " ")
-    m = z["mahsulotlar"]
-    if karta.get("narxsiz"):
-        return ""
-    if not m or not all(x.get("narx") and x.get("soni") for x in m):
-        return "menejer yozadi"
-    kelishilgan = set(karta.get("narxlar", {}).values())
-    jami = f"{round(sum(x['narx'] * x['soni'] for x in m)):,} so'm".replace(",", " ")
-    return jami if all(x["narx"] in kelishilgan for x in m) else f"~{jami}"
+    """Jami summa. Kelishilgan narxi to'liq ma'lum bo'lmasa bo'sh: sotuvchi ✏️ orqali o'zi yozadi."""
+    m, kelishilgan = z["mahsulotlar"], set(karta.get("narxlar", {}).values())
+    jami = z.get("jami") or (round(sum(x["narx"] * x["soni"] for x in m)) if m and all(x.get("narx") and x.get("soni") and x["narx"] in kelishilgan for x in m) else 0)
+    return f"{jami:,} so'm".replace(",", ".") if jami else ""
 
 
 def filial_andozasi(z, k):
@@ -328,33 +324,39 @@ def zakaz_matni(ch, sarlavha=""):
     filial = filial_andozasi(z, k)
     if filial:
         # Menejerlar shu mijozni qanday yozib kelgan bo'lsa, shunday: sana, filial, mahsulot. Odatdagi soat yozilmaydi.
-        aniqmas = z.get("shubha") or any(m["nomi"].strip() in ("", "?") or not m["miqdor"] for m in z["mahsulotlar"])
         vaqt = k.get("odatiy_vaqt")
         q = [sarlavha.strip(" :"), (z["yetkazish"].replace(vaqt, "") if vaqt else z["yetkazish"]).strip(" ,"), k["andoza"][filial]]
-        q += [f"{m['nomi']} {m['miqdor'] or '?'}" for m in z["mahsulotlar"]]
-        q += [f"📝 {z['izoh']}" if z["izoh"] else "", "💬 Mijoz: " + ch["asl"][-300:] if ch.get("asl") and aniqmas else "",
-              f"✏️ {ch['tahrirlar'][-1]['ism']} tahrirladi" if ch.get("tahrirlar") else ""]
+        q += [f"{m['nomi']} {m['miqdor'] or '?'}" for m in z["mahsulotlar"]] + [f"Izoh: {z['izoh']}" if z["izoh"] else ""]
         return "\n".join(x for x in q if x)[:4000]
-    nomi = z["mijoz"] or k.get("nomi")
-    manzil, tel = z["manzil"] or k.get("manzil", ""), z["telefon"] or k.get("telefon", "")
-    # Doimiy mijozning nomi va telefonini menejerlar biladi, faqat yangi mijozda so'raladi.
-    yoq = [n for n, v in (("nomi", nomi), ("telefon", tel), ("manzil", manzil)) if not v] if yangi else []
-    yoq += ["mahsulot" for m in z["mahsulotlar"] if m["nomi"].strip() in ("", "?")]
-    yoq += [f"{m['nomi']} miqdori" for m in z["mahsulotlar"] if not m["miqdor"]]
-    aloqa = f" (@{ch['username']})" if ch.get("username") and not tel else ""
-    q = [f"🤖 {sarlavha}{nomi or ch['ism']}{aloqa}" + (" 🆕 yangi mijoz" if yangi else "")]
-    q += asl_qatorlar(ch) if k.get("asl_nom") else [f"{m['nomi']} - {m['miqdor'] or '?'}" for m in z["mahsulotlar"]]
-    q += ["🛒 Berildi: " + datetime.fromisoformat(ch["zakaz_vaqt"]).strftime("%d.%m %H:%M"),
-          "🚚 Yetkazish: " + (z["yetkazish"] or "aytilmagan")]
-    q += [f"{belgi} {x}" for belgi, x in (("💰 Jami:", jami_matni(z, k)), ("💳", z["tolov"]), ("📍", manzil), ("📞", tel), ("📝", z["izoh"])) if x]
-    if yoq:
-        q.append("⚠️ Aniqlang: " + ", ".join(yoq))
-    # Mijozning o'z gapi noaniq joyi bo'lsa kerak, ovoz esa xato eshitilgan bo'lishi mumkin.
-    if ch.get("asl") and (yoq or z.get("shubha") or "(ovozli xabar)" in ch["asl"] or "(videodagi xabar)" in ch["asl"]):
-        q.append("💬 Mijoz: " + ch["asl"][-300:])
-    if ch.get("tahrirlar"):
-        q.append(f"✏️ {ch['tahrirlar'][-1]['ism']} tahrirladi")
-    return "\n".join(q)[:4000]
+    izoh = ". ".join(x for x in ("Yangi mijoz" if yangi else "", z["izoh"].strip(" ."), z["tolov"]) if x)
+    q = [f"📄 {sarlavha.strip(' :') or 'Yangi buyurtma'}", "", f"Mijoz: {mijoz_nomi(ch)}", ""]
+    q += asl_qatorlar(ch) if k.get("asl_nom") else [f"{m['nomi'].strip(' ?') or 'Mahsuloti aniqlanmoqda'} {m['miqdor'] or '(miqdori aniqlanmoqda)'}" for m in z["mahsulotlar"]]
+    q += ["", f"Buyurtma sanasi: {datetime.fromisoformat(ch['zakaz_vaqt']):%d.%m}", f"Yetkazib berish: {yetkazish_kuni(z['yetkazish'])}", ""]
+    q += [f"{nom}: {x}" for nom, x in (("Jami to'lov", None if k.get("narxsiz") and not z.get("jami") else jami_matni(z, k)),
+                                       ("Telefon", z["telefon"] or k.get("telefon") or (f"@{ch['username']}" if ch.get("username") else "")),
+                                       ("Manzil", z["manzil"] or k.get("manzil") or "")) if x is not None]
+    if izoh:
+        q += ["", f"Izoh: {izoh}"]
+    return "\n".join(x.rstrip() for x in q)[:4000]
+
+
+def mijoz_nomi(ch):
+    """Guruhda har doim yoziladigan nomi, yonida mijozning ismi. Tarmoqda filial nomi."""
+    z, k, ism = ch["zakaz"], ch.get("karta") or {}, ch.get("ism") or ""
+    if ch.get("guruh") or k.get("filiallar") or k.get("tarmoq_filiali"):
+        return z["mijoz"] or k.get("nomi") or ism
+    nomlar = [x for x in (k.get("nomi"), z["mijoz"]) if x]
+    if len(nomlar) == 2 and (sodda(nomlar[0]) in sodda(nomlar[1]) or sodda(nomlar[1]) in sodda(nomlar[0])):
+        nomlar.pop()
+    if nomlar and (k.get("faqat_zakaz") or any(sodda(ism) in sodda(x) or sodda(x) in sodda(ism) for x in nomlar)):
+        ism = ""
+    return ", ".join(nomlar) + (f" ({ism})" if nomlar and ism else ism)
+
+
+def yetkazish_kuni(x):
+    """Faqat kuni. Mijoz soat aytmaganda qo'yiladigan odatdagi oraliq yozilmaydi, o'zi aytgan soat qoladi."""
+    x = re.sub(r"\s*(\b10:00\s*-\s*14:00\b|\b10:00 dan\b)", "", x)
+    return re.sub(r"\b14:00\s*-\s*19:00\b", "tushdan keyin", x).strip(" ,")
 
 
 OYLAR = "yanvar fevral mart aprel may iyun iyul avgust sentabr oktabr noyabr dekabr".split()
@@ -383,7 +385,7 @@ Mahsulot nomi va miqdorini u yozgan qatordan harfma-harf ko'chiring: tarjima, ta
 
 TARMOQ = """
 Bu tarmoqning bitta filiali: "karta"dagi nom. Rasm yoki matn shu filialning to'liq zakazi. Rasmda jadval: mahsulot, o'lchov, miqdor. Miqdor oxirgi ustunda, "1кор - 4 упак, 1упак - 0,5кг" qadoq izohi, miqdor emas.
-Rangli yozilgan son ham oddiy miqdor. Bir qatorda bir nechta son bo'lsa yoki son o'qilmasa: shubha true, izohda qisqa ayting. Miqdorlarni aynan ko'chiring.
+Rangli yozilgan son ham oddiy miqdor. Bir qatorda bir nechta son bo'lsa yoki son o'qilmasa: shubha true, noaniq da qisqa ayting. Miqdorlarni aynan ko'chiring.
 Joriy zakaz bo'lsa va yangi ro'yxat kelsa: zakaz_ozgardi, yangi ro'yxat eskisining o'rniga to'liq yoziladi. mijoz, manzil, telefon bo'sh qoladi."""
 
 
@@ -1510,7 +1512,7 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar, Yandex):
                 and not (ch.get("guruh") and (ch.get("karta") or {}).get("javob_beradi")) and noaniqmi(ch["zakaz"]) \
                 and not ch.get("takror") and (ch.get("belgilangan") or [None])[0] != (ch.get("guruh_msg") or 0):
             # Doimiy mijozdan so'ralmaydi, bot o'zi hal qilolmaganini sotuvchilar aniqlaydi.
-            await self.sotuvga(bot, ch, self.murojaat("⚡ Zakazni aniqlashtiring", ch, {"mazmun": ch["zakaz"]["izoh"]}))
+            await self.sotuvga(bot, ch, self.murojaat("⚡ Zakazni aniqlashtiring", ch, {"mazmun": ch["zakaz"].get("noaniq") or ch["zakaz"]["izoh"]}))
         tayyor = (ch.get("karta") or {}).get("tayyor_javob", "")
         if ch.get("guruh") and tayyor and sodda(tayyor) in sodda(n["javob"]):
             # Rahbar shu guruhda faqat shu bitta gapni aytishga ruxsat bergan. Vaqtini odam aytadi, shuning uchun sotuvchilarga ham xabar boradi.
@@ -2135,6 +2137,23 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar, Yandex):
             qator.append([InlineKeyboardButton("✏️ Tahrirlash", callback_data="lq")])
         return InlineKeyboardMarkup(qator)
 
+    async def taxminni_ayt(self, ch, bot):
+        """Bot taxmin qilgan joy va mijozning gapi zakazga yozilmaydi, sotuvchilar guruhiga boradi. Topshiriq emas, ovozsiz xabar."""
+        z, k = ch["zakaz"], ch.get("karta") or {}
+        if not self.topshiriq_id or self.pauzada(ch) or not (z.get("noaniq") or z.get("shubha")) or k.get("asl_nom") or k.get("asl_matn"):
+            return
+        belgi = [ch["guruh_msg"], z.get("noaniq") or "", miqdorlar(z)]
+        if ch.get("taxmin") == belgi:
+            return
+        ch["taxmin"] = belgi
+        self.saqla()
+        try:
+            await self.rahbar_yoz(bot, html.escape("\n".join(q for q in (
+                f"👀 {mijoz_nomi(ch)}: zakazini tekshirib qo'ying", z.get("noaniq"), f"Mijoz yozgani: “{ch['asl'][-300:]}”" if ch.get("asl") else "", f"🔗 {self.havola(ch['guruh_msg'])}") if q)),
+                disable_notification=True)
+        except TelegramError:
+            log.exception("Taxmin 2+1 ga ketmadi")
+
     async def guruhga(self, kalit, ch, bot, ozgardi=False):
         karta = ch.setdefault("karta", {})
         for joy, maydon in (("nomi", "mijoz"), ("manzil", "manzil"), ("telefon", "telefon")):
@@ -2142,8 +2161,10 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar, Yandex):
                 karta[joy] = ch["zakaz"][maydon]
         self.narx_tayyorla(ch)
         await self._guruhga(kalit, ch, bot, ozgardi)
-        sabab = ch.get("zakaz_muammosi") or (NOANIQ + (ch["zakaz"]["izoh"] or "mahsulot yoki miqdor aytilmagan")
+        sabab = ch.get("zakaz_muammosi") or (NOANIQ + (ch["zakaz"].get("noaniq") or ch["zakaz"]["izoh"] or "mahsulot yoki miqdor aytilmagan")
                                              if noaniqmi(ch["zakaz"]) and not yangimi(ch) else "")
+        if not sabab:
+            await self.taxminni_ayt(ch, bot)
         if sabab and ch.get("belgilangan") != [ch["guruh_msg"], sabab] and await self.menejerni_belgila(bot, ch, ch["guruh_msg"], sabab):
             ch["belgilangan"] = [ch["guruh_msg"], sabab]
             self.saqla()

@@ -94,7 +94,7 @@ def test_ketma_ket_xabarlar_bitta_zakaz(s):
         await s.l.xabar(m("salom"), s.c); await s.l.xabar(m("20 kg donar"), s.c)
         await asyncio.sleep(.1)
         assert len(s.ai.sorov) == 1 and "salom" in s.ai.sorov[0]["messages"][1]["content"][-1]["text"]
-        assert len(guruh(s)) == 1 and "20 kg" in guruh(s)[0].args[1] and "Aniqlang: nomi, telefon" in guruh(s)[0].args[1]
+        assert len(guruh(s)) == 1 and "20 kg" in guruh(s)[0].args[1] and "Telefon: @ali\nManzil:" in guruh(s)[0].args[1]
         assert mijoz(s)[0].kwargs["business_connection_id"] == "c"
     yur(f)
 
@@ -165,7 +165,7 @@ def test_ovoz_belgilanadi(s):
         v.file_size = 100
         s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z())]
         await s.l.xabar(m(None, voice=v), s.c); await asyncio.sleep(.1)
-        assert "yigirma kilo" in s.ai.sorov[0]["messages"][1]["content"][-1]["text"] and "ovozli xabar" in guruh(s)[0].args[1]
+        assert "yigirma kilo" in s.ai.sorov[0]["messages"][1]["content"][-1]["text"] and "ovozli xabar" not in guruh(s)[0].args[1]
     yur(f)
 
 
@@ -190,13 +190,13 @@ def test_menejer_kartasi_eslab_qolinadi(s):
     async def f():
         s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z())] * 2
         await s.l.xabar(m("5 kg 70/30"), s.c); await asyncio.sleep(.08)
-        assert "💬 Mijoz: 5 kg 70/30" in guruh(s)[0].args[1]
+        assert "5 kg 70/30" not in guruh(s)[0].args[1]  # mijozning gapi zakazlar bo'limiga chiqmaydi
         x = AsyncMock(); x.text = "/mijoz Test Kafe; Markaz; 901112233"; x.chat = N(id=GURUH); x.reply_to_message = N(message_id=10)
         await s.l.mijoz_kartasi(N(effective_message=x), s.c)
-        assert "🤖 Test Kafe" in s.bot.edit_message_text.call_args.args[0]
+        assert "Mijoz: Test Kafe (Ali)" in s.bot.edit_message_text.call_args.args[0]
         await s.l.xabar(m("yana 10 kg"), s.c); await asyncio.sleep(.08)
         g = guruh(s)[1].args[1]
-        assert "Test Kafe" in g and "📞 901112233" in g and "Aniqlang" not in g
+        assert "Test Kafe" in g and "Telefon: 901112233" in g and "Aniqlang" not in g
         assert "Test Kafe" in s.ai.sorov[1]["messages"][1]["content"][-1]["text"]
     yur(f)
 
@@ -240,7 +240,7 @@ def test_mijoz_guruhi(s):
         await s.l.guruh_xabari(g("mashina qachon"), s.c, False); await asyncio.sleep(.08)
         assert not [a for a in s.bot.send_message.call_args_list if a.args[0] == -7]
         await s.l.guruh_xabari(g("30 kg donar"), s.c, False); await asyncio.sleep(.08)
-        assert "🤖 Tarmoq" in guruh(s)[0].args[1] and "nomi" not in guruh(s)[0].args[1]
+        assert "Mijoz: Tarmoq\n" in guruh(s)[0].args[1] and "nomi" not in guruh(s)[0].args[1]
         assert not [a for a in s.bot.send_message.call_args_list if a.args[0] == -7]  # mijoz guruhida jim
         x = AsyncMock(); x.chat = N(id=ADMIN)
         await s.l.guruh_javobi(N(effective_message=x), s.c)
@@ -248,7 +248,7 @@ def test_mijoz_guruhi(s):
         await s.l.guruh_xabari(g("Minorga 2 karobka", 61), s.c, False); await asyncio.sleep(.08)
         # Ikkinchi filial zakazi birinchisini o'zgartirmaydi, alohida tushadi
         assert "Joriy zakaz: yoq" in str(s.ai.sorov[-1]["messages"][1]) and "30 kg donar" not in str(s.ai.sorov[-1]["messages"][1])
-        assert "🤖 Tarmoq Minor" in guruh(s)[1].args[1] and s.l.d["chatlar"]["g:-7:60"]["zakaz"]
+        assert "Mijoz: Tarmoq Minor\n" in guruh(s)[1].args[1] and s.l.d["chatlar"]["g:-7:60"]["zakaz"]
         assert [a for a in s.bot.send_message.call_args_list if a.args[0] == -7][0].kwargs["business_connection_id"] is None
         n = len(s.ai.sorov)
         await s.l.guruh_xabari(g("40 kg chiqdi", 50), s.c, False); await asyncio.sleep(.08)
@@ -273,7 +273,7 @@ def test_nomsiz_mahsulot_belgilanadi(s):
     async def f():
         s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z(mahsulotlar=[{"nomi": "?", "miqdor": "5 kg"}]))]
         await s.l.xabar(m("5 kg qo'shib qo'ying"), s.c); await asyncio.sleep(.08)
-        assert ", mahsulot" in guruh(s)[0].args[1]
+        assert "aniqlanmoqda" in guruh(s)[0].args[1]
     yur(f)
 
 
@@ -291,7 +291,7 @@ def test_tayyor_karta_rasm_va_mavzu(s):
         await s.l.xabar(m(None, photo=[p]), s.c); await asyncio.sleep(.1)
         c = s.ai.sorov[0]["messages"][1]["content"]
         assert c[0]["image_url"]["url"].startswith("data:image/png;base64,") and "aytmasa donar 30/70" in c[-1]["text"]
-        assert "🤖 Test Tarmoq" in guruh(s)[0].args[1] and "Aniqlang" not in guruh(s)[0].args[1]
+        assert "Mijoz: Test Tarmoq" in guruh(s)[0].args[1] and "Aniqlang" not in guruh(s)[0].args[1]
         assert guruh(s)[0].kwargs["message_thread_id"] == 9
     yur(f)
 
@@ -537,7 +537,7 @@ def test_yangi_mijoz_belgisi(s):
     async def f():
         s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z()), dict(holat="yangi_zakaz", javob="", zakaz=z())]
         await s.l.xabar(m(), s.c); await asyncio.sleep(.1)
-        assert "yangi mijoz" in guruh(s)[0].args[1] and "Mijoz turi: yangi" in str(s.ai.sorov[0])
+        assert "Izoh: Yangi mijoz" in guruh(s)[0].args[1] and "Mijoz turi: yangi" in str(s.ai.sorov[0])
         await s.l.xabar(m("yana 20 kg"), s.c); await asyncio.sleep(.1)
         assert "yangi mijoz" not in guruh(s)[1].args[1]
         s.l.d["kartalar"] = {"901": {"eski": True}}; s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z())]
@@ -686,14 +686,27 @@ def zakaz(ch=None, **k):
 
 
 def test_guruh_matni():
-    assert L.zakaz_matni(zakaz()) == ("🤖 Test Kafe\nKotlet 120gr - 100 ta\n🛒 Berildi: 23.12 03:55\n🚚 Yetkazish: 24.12 09:00\n"
-                                      "💰 Jami: ~1 020 000 so'm\n📍 Keles\n📞 901112233")
-    assert "💬 Mijoz: ertaga 100 ta" in L.zakaz_matni(zakaz(shubha=True))
-    assert "Yetkazish: aytilmagan" in L.zakaz_matni(zakaz(yetkazish=""))
-    noaniq = [{"nomi": "Kotlet 120gr", "miqdor": "100 ta", "narx": 10200, "soni": 100}, {"nomi": "Donar", "miqdor": "2 ta", "narx": 0, "soni": 0}]
-    assert "Jami: menejer yozadi" in L.zakaz_matni(zakaz(mahsulotlar=noaniq))
-    assert "Jami: 950 000 so'm\n" in L.zakaz_matni(zakaz(jami=950000))
-    assert "Jami: 1 020 000 so'm\n" in L.zakaz_matni(zakaz({"karta": {"nomi": "T", "manzil": "K", "narxlar": {"kotlet 120 gr": 10200}}}))
+    asl = L.zakaz_matni(zakaz(yetkazish="24.12 10:00-14:00", izoh="bo'yi kaltaroq bo'lsin", shubha=True))
+    assert asl == ("📄 Yangi buyurtma\n\nMijoz: Test Kafe (B)\n\nKotlet 120gr 100 ta\n\nBuyurtma sanasi: 23.12\nYetkazib berish: 24.12\n\n"
+                   "Jami to'lov:\nTelefon: 901112233\nManzil: Keles\n\nIzoh: bo'yi kaltaroq bo'lsin")  # narxi kelishilmagan: jami bo'sh, mijozning gapi yo'q
+    for a, b in (("", ""), ("24.12 10:00 dan", " 24.12"), ("24.12 14:00-19:00", " 24.12 tushdan keyin"), ("24.12 09:00", " 24.12 09:00"), ("24.12, Yandex orqali", " 24.12, Yandex orqali")):
+        assert f"Yetkazib berish:{b}\n" in L.zakaz_matni(zakaz(yetkazish=a))
+    assert "Jami to'lov: 950.000 so'm\n" in L.zakaz_matni(zakaz(jami=950000))
+    assert "Jami to'lov: 1.020.000 so'm\n" in L.zakaz_matni(zakaz({"karta": {"nomi": "T", "manzil": "K", "narxlar": {"kotlet 120 gr": 10200}}}))
+    nom = lambda k, ism, **y: L.mijoz_nomi(zakaz({"karta": k, "ism": ism}, **y))
+    assert [nom({"nomi": "Fast Way"}, "Fast way Chilonzor"), nom({"nomi": "Dots"}, "Ali", mijoz="Eco Mood"), nom({}, "Ali"), nom({"nomi": "Tarmoq", "filiallar": {"A": [1, 2]}}, "Ali", mijoz="Tarmoq A")] == [
+        "Fast Way", "Dots, Eco Mood (Ali)", "Ali", "Tarmoq A"]
+
+
+def test_taxmin_faqat_2_1_ga(s, monkeypatch):
+    async def f():
+        rahbarli(s, monkeypatch); s.l.d["kartalar"] = {str(MIJOZ): {"nomi": "Giro"}}
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z(shubha=True, noaniq="nisbati aytilmagan, 70/30 deb yozdim"))]
+        await s.l.xabar(m("akajon 20 kg donar bervoring"), s.c); await asyncio.sleep(.1)
+        assert "akajon" not in guruh(s)[0].args[1] and "aytilmagan" not in guruh(s)[0].args[1]
+        x, = [q for q in ichkida(s) if "tekshirib" in q]
+        assert "Giro" in x and "akajon" in x and "nisbati aytilmagan" in x and not s.l.d["topshiriqlar"]
+    yur(f)
 
 
 def test_noaniq_zakaz_ogohlantirishi_aniqlangach_ochadi(s):
@@ -755,7 +768,7 @@ def test_menejer_tahrirlaydi(s, monkeypatch):
         assert "Tushunmadim" in x.reply_text.call_args.args[0] and not s.bot.edit_message_text.called
         x = javob("30 kg, narxi 98 ming", savol); await yubor(x)
         matn = s.bot.edit_message_text.call_args
-        assert "30 kg" in matn.args[0] and "Jami: 2 940 000 so'm\n" in matn.args[0] and "Bunyod tahrirladi" in matn.args[0]
+        assert "30 kg" in matn.args[0] and "Jami to'lov: 2.940.000 so'm\n" in matn.args[0] and "tahrirladi" not in matn.args[0]
         assert matn.kwargs["message_id"] == msg and not x.reply_text.called and not s.l.d["tahrir"]
         ochgan = [a.args[1] for a in s.bot.delete_message.call_args_list]
         assert savol in ochgan and ochgan.count(500) == 1 and msg not in ochgan and not s.l.d["ortiqcha"]
@@ -814,7 +827,7 @@ def test_mijoz_narxi_va_narxsiz(s):
         assert "Jami" not in L.zakaz_matni(ch)
         ch = zakaz({"karta": {"nomi": "Darxan burger"}}, mahsulotlar=[{"nomi": "Donar 50/50 go'sht", "miqdor": "10 kg", "narx": 93000, "soni": 10}])
         s.l.narx_tayyorla(ch)
-        assert ch["karta"]["narxlar"] == {"Donar 50/50": 93000} and "Jami: 930 000 so'm" in L.zakaz_matni(ch)
+        assert ch["karta"]["narxlar"] == {"Donar 50/50": 93000} and "Jami to'lov: 930.000 so'm" in L.zakaz_matni(ch)
         await s.l.narx(buyruq("/narx =D-burger; strips; 73 000"), s.c)
         for nom, narxlar in (("Gold burger", {}), ("D-Burger", {"strips": 73000})):
             ch = zakaz({"karta": {"nomi": nom}}, mijoz=nom); s.l.narx_tayyorla(ch)
@@ -844,7 +857,7 @@ def test_video_ovozi_va_kadri_elevenlabs(s, monkeypatch):
         assert len(sorov) == 2 and "scribe_v3" in t and "VIDEO" in t and t.count('name="keyterms"') == len(L.OVOZ_SOZLARI)
         c = s.ai.sorov[0]["messages"][1]["content"]
         assert c[0]["image_url"]["url"].startswith("data:image/jpeg") and "(videodagi xabar) ertaga 10 kilo donar" in c[-1]["text"]
-        assert "💬 Mijoz: (videodagi xabar)" in guruh(s)[0].args[1]
+        assert "videodagi" not in guruh(s)[0].args[1]
         v.file_size = L.FAYL_CHEKI + 1
         assert await s.l.ovoz(m(None, video=v), s.c) == L.OVOZSIZ and len(sorov) == 2
     yur(f)
@@ -1186,9 +1199,9 @@ def test_noaniq_zakaz_sotuvchilarga_topshiriq(s):
         await s.l.xabar(m("5 kilo"), s.c); await asyncio.sleep(.08)
         assert len(top()) == 1 and "Zakazni aniqlashtiring" in top()[0] and "5 yoki 50 kg" in top()[0]
         await s.l.xabar(m("20 kg donar"), s.c); await asyncio.sleep(.08)
-        assert len(top()) == 1  # aniq zakaz bezovta qilmaydi
+        assert len(top()) == 2 and "tekshirib" in top()[1] and len(s.l.d["topshiriqlar"]) == 1  # taxmin topshiriq emas, faqat ma'lumot
         await s.l.xabar(m("salom"), s.c); await asyncio.sleep(.08)
-        assert len(top()) == 2
+        assert len(top()) == 3
     yur(f)
 
 
@@ -1355,7 +1368,7 @@ def test_guruhda_dubl_zakaz_bolmaydi(s):
     async def f():
         s.l.mavzu_id, s.l.masul = 9, {"har_muammo": [["5", "Bunyod"]]}
         s.l.d["chatlar"][KALIT] = dict(tarix=[], zakaz=None, karta={"nomi": "Bek"}, yangi_mijoz=False)
-        def tola(): return [a for a in guruh(s) if a.args[1].startswith("🤖")]
+        def tola(): return [a for a in guruh(s) if a.args[1].startswith("📄")]
         def belgi(): return [a.args[1] for a in guruh(s) if "id=5" in a.args[1]]
         # Menejer oldin yozgan: bot tashlamaydi, miqdor farqini aytadi
         i = await menejer("Bek 5 kg donar")
@@ -1653,7 +1666,7 @@ def test_tarmoq_filiallari_hamkor_forwardidan(s, monkeypatch):
         s.ai.navbat = [dict(holat="yangi_zakaz", javob="Xo'p", zakaz=z(mijoz="Hamkor")) for _ in range(2)]
         await s.l.xabar(fw(**rasm("ц1")), s.c); await s.l.xabar(fw(**rasm("Юнусабад")), s.c); await asyncio.sleep(.2)
         g = guruh(s)
-        assert len(g) == 2 and {x.args[1].split("\n")[0] for x in g} == {"🤖 Tarmoq-1", "🤖 Tarmoq-3"} and all(x.kwargs["message_thread_id"] == 8122 for x in g)
+        assert len(g) == 2 and {x.args[1].split("\n")[2] for x in g} == {"Mijoz: Tarmoq-1", "Mijoz: Tarmoq-3"} and all(x.kwargs["message_thread_id"] == 8122 for x in g)
         assert "69.1" in str([x for x in g if "Tarmoq-1" in x.args[1]][0].kwargs["reply_markup"]) and not mijoz(s) and KALIT not in s.l.d["chatlar"]
         assert "bitta filiali" in str(s.ai.sorov[0]) and "DIQQAT: bu odam hamkor" not in str(s.ai.sorov[0])
         # Shu filialning ikkinchi jadvali eskisini almashtiradi
