@@ -531,7 +531,7 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar, Yandex):
         self.d.setdefault("ichki_tarix", [])
         self.d.setdefault("ortiqcha", {})
         self.d.setdefault("otkaz", {})
-        for k in ("qolda_geo", "kanal_joy", "joy_soraldi", "yandex_kutish"):
+        for k in ("qolda_geo", "kanal_joy", "joy_soraldi", "yandex_kutish", "yandex_qolda"):
             self.d.setdefault(k, {})
         self.kanal_id = int(os.environ.get("LOKATSIYA_KANAL") or 0)  # mijozlar lokatsiyasi kanali
         self.vaqtli, self.kutayotgan, self.geo_navbat, self.geo_vazifa = {}, [], {}, {}
@@ -621,6 +621,8 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar, Yandex):
         elif m and m.chat.id == self.guruh_id:
             if u.message and await self.yandex_havola(m, c.bot):
                 return
+            if u.message:
+                self.yandex_kuzat(m)
             if await self.qolda(m, c.bot, not u.message):
                 return
             if self.guruh_eslab(m) and u.message:

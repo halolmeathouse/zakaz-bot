@@ -79,4 +79,4 @@ Bittasi yetadi: `ANTHROPIC_API_KEY` (Claude, standart model `claude-opus-5-6`) y
 
 ## Yandex zakazlari
 
-`YANDEX_MAVZU` (sotuv guruhidagi Yandex bo'limi raqami) bo'lsa, Yandex orqali ketadigan zakaz shu bo'limga tushadi, sotuvchi u yerga qo'lda yozgani ham (telefoni bor xabar) lokatsiya tugmasi bilan bitta xabarga yig'iladi (`yandex.py`). Kuryer havolasi (`delivery.yandex.../route`) zakazga javob qilib tashlansa, mijozga yuboriladi; alohida tashlansa, qaysi zakazniki ekani sotuvchilar guruhida so'raladi. Yarim soatda havola kelmasa eslatma, 18:15 da qolganlari ro'yxati chiqadi.
+`YANDEX_MAVZU` (sotuv guruhidagi Yandex bo'limi raqami) bo'lsa, Yandex orqali ketadigan zakaz shu bo'limga tushadi, sotuvchi u yerga qo'lda yozgan zakazga tegilmaydi, faqat kuzatiladi (`yandex.py`). Kuryer havolasi (`delivery.yandex.../route`) zakazga javob qilib tashlansa, mijozga yuboriladi; alohida tashlansa, qaysi zakazniki ekani sotuvchilar guruhida so'raladi. Yarim soatda havola kelmasa eslatma, 18:15 da qolganlari ro'yxati chiqadi.

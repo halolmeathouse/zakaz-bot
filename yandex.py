@@ -1,7 +1,8 @@
 """Yandex orqali ketadigan zakazlar: alohida bo'limga tushadi, kuryer havolasi kuzatiladi va mijozga yuboriladi.
 
 Yoqish: YANDEX_MAVZU = sotuv guruhidagi "Yandex" bo'limi raqami. Kuryerni odam chaqiradi, bot faqat nazorat qiladi.
-Holat zakazning o'z yozuvida turadi: self.d["tasdiq"][xabar]["yandex"] = {vaqt, muddat, nom, mijoz, havola, topsh}.
+Sotuvchi qo'lda yozgan zakazga tegilmaydi, faqat kuzatiladi. Holati: bot kartasida self.d["tasdiq"][xabar]["yandex"],
+qo'lda yozilganida self.d["yandex_qolda"][xabar] = {vaqt, muddat, nom, mijoz, havola, topsh}.
 """
 import html
 import logging
@@ -33,9 +34,30 @@ class Yandex:
         """Zakaz boshqa bo'limga o'tishi kerak: Yandexdan yuboriladigan bo'ldi yoki aksincha."""
         return bool(self.yandex_id) and not self.pauzada(ch) and self.yandexmi(ch) != bool(t.get("yandex"))
 
-    def yandex_zakazimi(self, matn):
-        """Bu bo'limda "tayyor", "5 kg yetmadi" kabi gaplar ham yoziladi: telefoni bor xabargina zakaz."""
-        return bool(telefonlar(matn)) and len(matn.splitlines()) > 2
+    def yandex_kuzat(self, m):
+        """Sotuvchi Yandex bo'limiga yozgan zakaz yoki zakazga "Yandexdan yuboring" degan javobi."""
+        matn = m.text or m.caption or ""
+        if not self.yandex_id or not m.is_topic_message or m.message_thread_id != self.yandex_id or m.from_user and m.from_user.is_bot or not YANDEX.search(matn):
+            return
+        i, j = m.message_id, m.reply_to_message
+        if j and j.message_id != m.message_thread_id:
+            i, matn = j.message_id, getattr(j, "text", None) or getattr(j, "caption", None) or ""
+        if not telefonlar(matn) and len(matn.splitlines()) < 2 or str(i) in self.d["yandex_qolda"] or str(i) in self.d["tasdiq"]:
+            return  # "Yandexdan chiqdimi?" kabi oddiy gap
+        y = self.yandex_yozuvi(self.qolda_nomi(matn), matn)
+        for k, eski in self.yandex_ochiq().items():
+            if self.sodda(eski["nom"]) == self.sodda(y["nom"]) or y["mijoz"] and eski["mijoz"] == y["mijoz"]:
+                if k in self.d["tasdiq"]:
+                    return  # botning kartasi kuzatilyapti
+                del self.d["yandex_qolda"][k]  # sotuvchi qayta yozdi
+        self.d["yandex_qolda"][str(i)] = y
+        for k in list(self.d["yandex_qolda"])[:-200]:
+            del self.d["yandex_qolda"][k]
+        self.saqla()
+
+    def yandex_topilgan(self):
+        """Kuzatuvdagi hamma zakaz: xabar -> yozuv."""
+        return {**self.d["yandex_qolda"], **{i: t["yandex"] for i, t in self.d["tasdiq"].items() if t.get("yandex") and not t.get("eskirgan")}}
 
     def yandex_muddati(self, matn):
         """Havola qachongacha kutiladi: tashlanganidan yarim soat, oldindan berilgan zakazda o'sha kuni ertalab. Faqat ish vaqti."""
@@ -56,10 +78,12 @@ class Yandex:
         return vaqt
 
     def yandex_yoz(self, i, nom, matn, kalit=None):
-        """Chiqqan zakazni kuzatuvga oladi."""
-        self.d["tasdiq"][str(i)]["yandex"] = {"vaqt": self.hozir().isoformat(), "muddat": self.yandex_muddati(matn).isoformat(), "nom": nom[:40],
-                                              "mijoz": kalit or self.yandex_mijozi(matn)}
+        """Bot tashlagan zakazni kuzatuvga oladi."""
+        self.d["tasdiq"][str(i)]["yandex"] = self.yandex_yozuvi(nom, matn, kalit)
         self.saqla()
+
+    def yandex_yozuvi(self, nom, matn, kalit=None):
+        return {"vaqt": self.hozir().isoformat(), "muddat": self.yandex_muddati(matn).isoformat(), "nom": nom[:40], "mijoz": kalit or self.yandex_mijozi(matn)}
 
     def yandex_mijozi(self, matn):
         """Qo'lda yozilgan zakaz qaysi lichkaniki: telefoni yoki kartadagi nomi bitta mijozga to'g'ri kelsa. Shubhali bo'lsa None."""
@@ -73,9 +97,8 @@ class Yandex:
     def yandex_ochiq(self):
         """Havolasi hali kelmagan zakazlar: xabar -> yozuv."""
         hozir, q = self.hozir(), {}
-        for i, t in self.d["tasdiq"].items():
-            y = t.get("yandex")
-            if y and not y.get("havola") and not t.get("eskirgan") and hozir - max(datetime.fromisoformat(y["vaqt"]), datetime.fromisoformat(y["muddat"])) < YANDEX_ESKI \
+        for i, y in self.yandex_topilgan().items():
+            if not y.get("havola") and hozir - max(datetime.fromisoformat(y["vaqt"]), datetime.fromisoformat(y["muddat"])) < YANDEX_ESKI \
                     and not (y.get("topsh") and y["topsh"] not in self.d["topshiriqlar"]):  # eslatmada "Bajarildi" bosilgan
                 q[i] = y
         return q
@@ -88,7 +111,7 @@ class Yandex:
         if not x:
             return False
         ochiq, javob = self.yandex_ochiq(), str(m.reply_to_message.message_id) if m.reply_to_message else ""
-        if any(t.get("yandex", {}).get("havola") == x[0] for t in self.d["tasdiq"].values()):
+        if any(y.get("havola") == x[0] for y in self.yandex_topilgan().values()):
             return True  # shu havola yozilgan
         if javob in ochiq:
             await self.yandex_chiqdi(javob, x[0], bot)
@@ -114,20 +137,21 @@ class Yandex:
         havola = self.d["yandex_kutish"].pop(k)
         self.saqla()
         await q.answer()
-        nom = self.d["tasdiq"][i]["yandex"]["nom"] if i != "0" else ""
+        nom = self.yandex_topilgan()[i]["nom"] if i != "0" else ""
         ketdi = i != "0" and await self.yandex_chiqdi(i, havola, c.bot)
         await q.edit_message_text(f"🚕 {nom}: " + ("havola mijozga yuborildi" if ketdi else "havola zakazga qo'yildi") if nom else "🚕 Havola hech qaysi zakazga qo'yilmadi")
 
     async def yandex_chiqdi(self, i, havola, bot, mijozda=False):
         """Kuryer yo'lda: zakazga havola tugmasi qo'yiladi, eslatma yopiladi, mijozga havola boradi. True: mijozga yetdi."""
-        y = self.d["tasdiq"][i]["yandex"]
+        y = self.yandex_topilgan()[i]
         y["havola"] = havola
         topsh = self.d["topshiriqlar"].pop(y.get("topsh"), None)
         self.saqla()
-        try:
-            await bot.edit_message_reply_markup(chat_id=self.guruh_id, message_id=int(i), reply_markup=self.tugma(i))
-        except TelegramError as e:
-            log.warning("Kuryer tugmasi qo'yilmadi: %s", e)
+        if i in self.d["tasdiq"]:
+            try:
+                await bot.edit_message_reply_markup(chat_id=self.guruh_id, message_id=int(i), reply_markup=self.tugma(i))
+            except TelegramError as e:
+                log.warning("Kuryer tugmasi qo'yilmadi: %s", e)
         if topsh:
             try:
                 await bot.edit_message_text(f"{topsh['html']}\n✅ Havola keldi", chat_id=self.topshiriq_id, message_id=topsh["id"], parse_mode="HTML")
