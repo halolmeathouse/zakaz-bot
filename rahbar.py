@@ -7,6 +7,7 @@ import html
 import logging
 import os
 import re
+import textwrap
 from datetime import datetime, timedelta
 
 log = logging.getLogger("lichka")
@@ -126,7 +127,7 @@ class Rahbar:
 
     @staticmethod
     def qisqa_ish(t):
-        return " ".join(t["ish"].split())[:110]
+        return textwrap.shorten(t["ish"], 110, placeholder="…")
 
     @staticmethod
     def ish_daqiqa(x):
