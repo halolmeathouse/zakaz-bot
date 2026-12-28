@@ -886,14 +886,30 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar, Yandex, Sana, Xodim):
         r = r or (video and video.thumbnail)
         if not r or (r.file_size or 0) > 5_000_000:
             return
+        tur = getattr(r, "mime_type", None) or "image/jpeg"
+        if ch := self.d["chatlar"].get(kalit):  # rasmning o'zi xotirada turadi: bot shu payt qayta yoqilsa, shu yozuvdan qayta olinadi
+            ch["kutgan_rasm"] = (ch.get("kutgan_rasm", []) + [{"id": r.file_id, "tur": tur, "asl": asl or None}])[-8:]
+            self.saqla()
         try:
             b = bytes(await (await r.get_file()).download_as_bytearray())
-            tur = getattr(r, "mime_type", None) or "image/jpeg"
             # Ikkala ro'yxat yonma-yon turadi: AI aytgan tartib raqamidan asl fayl topiladi.
             self.rasm[kalit] = (self.rasm.get(kalit, []) + [f"data:{tur};base64,{base64.b64encode(b).decode()}"])[-8:]
             self.asl_fayl[kalit] = (self.asl_fayl.get(kalit, []) + [asl])[-8:]
         except Exception:
             log.exception("Rasm olinmadi")
+
+    async def rasm_qayta(self, kutgan, bot):
+        """Qayta yoqilishda yoki uzilishda yo'qolgan rasmlar: hammasi Telegramdan boshqatdan olinadi."""
+        rasmlar, asllar = [], []
+        for x in kutgan:
+            try:
+                b = bytes(await (await bot.get_file(x["id"])).download_as_bytearray())
+            except Exception:
+                log.exception("Rasm qayta olinmadi")
+                continue
+            rasmlar.append(f"data:{x['tur']};base64,{base64.b64encode(b).decode()}")
+            asllar.append(x["asl"])
+        return rasmlar, asllar
 
     async def ovoz(self, m, c):
         fayl, video = m.voice or m.audio or m.video_note or m.video, m.video_note or m.video
@@ -1433,11 +1449,16 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar, Yandex, Sana, Xodim):
         soni = len(ch["tarix"])
         oxirgi = ch["tarix"][-1]["vaqt"]
         rasmlar, asllar = self.rasm.pop(kalit, []), self.asl_fayl.pop(kalit, [])
+        kutgan = list(ch.get("kutgan_rasm", []))
+        if len(kutgan) > len(rasmlar):
+            rasmlar, asllar = await self.rasm_qayta(kutgan, bot)
+        korildi = lambda: ch.update(kutgan_rasm=[x for x in ch.get("kutgan_rasm", []) if x not in kutgan])
         try:
             n, joriy = await self.tahlil(ch, rasmlar)
         except Exception as e:
             # AI ishlamasa ham zakaz yo'qolmasin: xabarning o'zi guruhga boradi.
             log.exception("AI javob bermadi")
+            korildi()
             await self.ai_ogoh(e, bot)
             if (ch.get("karta") or {}).get("faqat_zakaz"):
                 await self.sotuvga(bot, ch, f"⚠️ {ch['karta']['nomi']} lichkaga yozdi, AI javob bermadi. Zakaz bo'lsa, qo'lda tashlang")
@@ -1461,6 +1482,7 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar, Yandex, Sana, Xodim):
         for x in n.get("cheklar") or []:
             if 0 < x["raqam"] <= len(asllar) and asllar[x["raqam"] - 1]:
                 await self.chek_tashla(kalit, ch, x, asllar[x["raqam"] - 1], bot)
+        korildi()
         holat = n["holat"]
         # Zakaz ichida kelgan shikoyat ham yo'qolmasin. Xabar tuzatilganda bir muammo ikki marta tushmaydi.
         zakazda = holat in ("yangi_zakaz", "zakaz_ozgardi") and bool(n.get("muammo_turi")) and self.sos(ch, n)

@@ -285,7 +285,7 @@ def test_tayyor_karta_rasm_va_mavzu(s):
         await s.l.kartalar(N(effective_message=x), s.c)
         y = AsyncMock(); y.text = "/yonalt tarmoq"; y.chat = N(id=GURUH); y.is_topic_message = True; y.message_thread_id = 9
         await s.l.yonalt(N(effective_message=y), s.c)
-        p = AsyncMock(); p.file_size = 10; p.mime_type = "image/png"; p.get_file.return_value.download_as_bytearray.return_value = bytearray(b"x")
+        p = AsyncMock(file_id="Fp", file_unique_id="p"); p.file_size = 10; p.mime_type = "image/png"; p.get_file.return_value.download_as_bytearray.return_value = bytearray(b"x")
         s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z())]
         await s.l.xabar(m("5 kg qo'shib qo'ying"), s.c)
         await s.l.xabar(m(None, photo=[p]), s.c); await asyncio.sleep(.1)
@@ -375,7 +375,7 @@ def test_claude_bilan_zakaz_va_rasm(s):
         create = AsyncMock(return_value=N(stop_reason="end_turn", usage=N(input_tokens=1, cache_read_input_tokens=0, output_tokens=1), content=[
             N(type="thinking"), N(type="text", text=json.dumps(dict(holat="yangi_zakaz", javob="", zakaz=z())))]))
         s.l.claude, s.l.ai = N(beta=N(messages=N(create=create))), None
-        p = AsyncMock(); p.file_size = 10; p.mime_type = "image/png"; p.get_file.return_value.download_as_bytearray.return_value = bytearray(b"x")
+        p = AsyncMock(file_id="Fp", file_unique_id="p"); p.file_size = 10; p.mime_type = "image/png"; p.get_file.return_value.download_as_bytearray.return_value = bytearray(b"x")
         await s.l.xabar(m(None, photo=[p]), s.c); await s.l.xabar(m(None, voice=AsyncMock()), s.c); await asyncio.sleep(.1)
         k = create.call_args.kwargs["messages"][0]["content"]
         assert k[0]["source"] == {"type": "base64", "media_type": "image/png", "data": "eA=="} and "eshita olmadi" in k[1]["text"]
@@ -851,7 +851,7 @@ def test_video_ovozi_va_kadri_elevenlabs(s, monkeypatch):
         uxla = asyncio.sleep
         monkeypatch.setattr(L.asyncio, "sleep", lambda t: uxla(min(t, .1)))
         s.l.eleven = "k"
-        kadr = AsyncMock(); kadr.file_size = 10; kadr.mime_type = None; kadr.get_file.return_value.download_as_bytearray.return_value = bytearray(b"k")
+        kadr = AsyncMock(file_id="Fk", file_unique_id="k"); kadr.file_size = 10; kadr.mime_type = None; kadr.get_file.return_value.download_as_bytearray.return_value = bytearray(b"k")
         v = AsyncMock(); v.file_size, v.thumbnail = 100, kadr; v.get_file.return_value.download_as_bytearray.return_value = bytearray(b"VIDEO")
         s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z())]
         await s.l.xabar(m(None, video=v), s.c); await uxla(.1)
@@ -2049,4 +2049,21 @@ def test_kelish_videosi_tekshiriladi(s, monkeypatch, tmp_path):
         # Texnik xato sotuvchiga zarar qilmaydi
         s.l.eleven_eshit.side_effect = RuntimeError; await s.l.davomat_video(v(6, "Fatxulla"), s.c)
         assert kun()["6"]["keldi"] == "09:45"
+    yur(f)
+
+
+def test_qayta_yoqilganda_chek_yoqolmaydi(s):
+    async def f():
+        s.l.xarajat_id, s.l.xarajat_mavzu = -7, 2
+        s.bot.send_photo.return_value = N(message_id=500)
+        s.bot.get_file.return_value.download_as_bytearray.return_value = bytearray(b"r")
+        def rasm(uid):
+            p = AsyncMock(); p.file_size, p.mime_type, p.file_id, p.file_unique_id = 10, None, "F" + uid, uid
+            p.get_file.return_value.download_as_bytearray.return_value = bytearray(b"r"); return p
+        await s.l.xabar(m(None, photo=[rasm("a")]), s.c)
+        s.l.rasm.clear(); s.l.asl_fayl.clear()  # bot shu payt qayta yoqildi
+        s.ai.navbat = [dict(holat="zakaz_emas", javob="Rahmat", cheklar=[dict(raqam=i, summa=i * 1000, sana="", izoh="") for i in (1, 2)], zakaz=z(mahsulotlar=[]))]
+        await s.l.xabar(m(None, photo=[rasm("b")]), s.c); await asyncio.sleep(.1)
+        assert [a.args[1] for a in s.bot.send_photo.call_args_list] == ["Fa", "Fb"] and s.l.d["chatlar"][KALIT]["kutgan_rasm"] == []
+        assert not s.l.rasm and "Fa" in str(s.bot.get_file.call_args_list)
     yur(f)
