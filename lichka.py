@@ -40,6 +40,7 @@ FABRIKA = [float(x) for x in os.environ.get("FABRIKA", "41.411187,69.190341").sp
 # Tugma yandexnavi:// ni ocholmaydi, shu sahifa Navigator ilovasiga o'tkazadi (gh-pages branchidagi navi.html).
 NAVI_SAHIFA = "https://halolmeathouse.github.io/zakaz-bot/navi.html"
 OVOZSIZ = "[ovozli xabar, bot eshita olmadi]"
+OQISH_CHEKI, OQISH_JAMI = 8_000_000, 10_000_000  # AI ga beriladigan bitta fayl va bitta so'rovdagi jami: serverda xotira kam
 FAYL_CHEKI = 20_000_000  # Telegram botga bundan katta faylni bermaydi
 # Ovozda ko'p uchraydigan, lekin umumiy lug'atda yo'q so'zlar: xizmat ularni to'g'riroq eshitadi.
 OVOZ_SOZLARI = ("donar", "tovuq donar", "kotlet", "namangan kotlet", "klab sendvich", "strips", "naggets", "bayts", "peperoni", "bekon",
@@ -890,7 +891,9 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar, Yandex, Sana, Xodim):
         if not r:
             return
         x = {"id": r.file_id, "tur": getattr(r, "mime_type", None) or "image/jpeg", "nom": (getattr(hujjat, "file_name", None) or "nomsiz") if hujjat and not foto else "",
-             "katta": (r.file_size or 0) > FAYL_CHEKI, "asl": asl or None}
+             "asl": asl or None}
+        band = sum(len(u) * 3 // 4 for u in self.rasm.get(kalit, []))
+        x["katta"] = (r.file_size or 0) > OQISH_CHEKI or band + (r.file_size or 0) > OQISH_JAMI  # nomi bilan ketadi, asli baribir tashlanadi
         if ch := self.d["chatlar"].get(kalit):  # rasmning o'zi xotirada turadi: bot shu payt qayta yoqilsa, shu yozuvdan qayta olinadi
             ch["kutgan_rasm"] = (ch.get("kutgan_rasm", []) + [x])[-8:]
             self.saqla()
@@ -1452,6 +1455,12 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar, Yandex, Sana, Xodim):
         oxirgi = ch["tarix"][-1]["vaqt"]
         rasmlar, asllar = self.rasm.pop(kalit, []), self.asl_fayl.pop(kalit, [])
         kutgan = list(ch.get("kutgan_rasm", []))
+        for x in kutgan:
+            x["urinish"] = x.get("urinish", 0) + 1
+            if x["urinish"] > 2:  # shu fayl ustida bot ikki marta to'xtab qolgan: endi ochilmaydi, faqat nomi beriladi
+                x["katta"] = True
+        if kutgan:
+            self.saqla()
         if len(kutgan) > len(rasmlar):
             rasmlar, asllar = await self.rasm_qayta(kutgan, bot)
         korildi = lambda: ch.update(kutgan_rasm=[x for x in ch.get("kutgan_rasm", []) if x not in kutgan])

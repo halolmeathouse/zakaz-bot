@@ -2066,6 +2066,11 @@ def test_qayta_yoqilganda_chek_yoqolmaydi(s):
         await s.l.xabar(m(None, photo=[rasm("b")]), s.c); await asyncio.sleep(.1)
         assert [a.args[1] for a in s.bot.send_photo.call_args_list] == ["Fa", "Fb"] and s.l.d["chatlar"][KALIT]["kutgan_rasm"] == []
         assert not s.l.rasm and "Fa" in str(s.bot.get_file.call_args_list)
+        # Fayl botni ikki marta to'xtatgan bo'lsa, uchinchi safar ochilmaydi
+        s.l.d["chatlar"][KALIT].update(kutmoqda=True, kutgan_rasm=[dict(id="Fz", tur="application/pdf", nom="z.pdf", katta=False, asl=None, urinish=2)])
+        s.bot.get_file.reset_mock(); s.ai.navbat = [dict(holat="zakaz_emas", javob="", zakaz=z(mahsulotlar=[]))]
+        await s.l.ishla(KALIT, s.bot)
+        assert not s.bot.get_file.called and s.l.d["chatlar"][KALIT]["kutgan_rasm"] == []
     yur(f)
 
 
@@ -2094,11 +2099,11 @@ def test_chek_har_xil_faylda(s):
                         cheklar=[dict(raqam=i, summa=i, sana="", izoh="") for i in range(1, 5)])
         s.l.sora, s.l.claude = sora, N()
         s.bot.send_document.side_effect = [N(message_id=i) for i in range(500, 510)]
-        for i, (nom, tur, ichi, hajm) in enumerate((("a.pdf", "application/pdf", b"%PDF", 9), ("b", None, b"%PDF", 9), ("c.docx", "x", docx, 9), ("katta.zip", "x", b"", 10**9))):
+        for i, (nom, tur, ichi, hajm) in enumerate((("a.pdf", "application/pdf", b"%PDF", 9), ("b", None, b"%PDF", 9), ("c.docx", "x", docx, 9), ("katta.pdf", "x", b"%PDF", 9_000_000))):
             d = AsyncMock(file_id=f"F{i}", file_unique_id=f"u{i}", file_size=hajm, mime_type=tur, file_name=nom)
             d.get_file.return_value.download_as_bytearray.return_value = bytearray(ichi)
             await s.l.xabar(m(None, document=d), s.c)
         await asyncio.sleep(.1)
         assert [a.args[:2] for a in s.bot.send_document.call_args_list] == [(-7, f"F{i}") for i in range(4)]
-        assert [x["type"] for x in sorov[-1]] == ["text", "document", "text", "document", "text", "text", "text", "text"] and "katta.zip" in str(sorov[-1])
+        assert [x["type"] for x in sorov[-1]] == ["text", "document", "text", "document", "text", "text", "text", "text"] and "katta.pdf" in str(sorov[-1])
     yur(f)

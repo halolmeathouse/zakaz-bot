@@ -12,7 +12,7 @@ BELGI = ((b"%PDF", "application/pdf"), (b"\xff\xd8\xff", "image/jpeg"), (b"\x89P
 def zip_matni(b):
     """docx va xlsx: ichidagi XML dan faqat matn."""
     with zipfile.ZipFile(io.BytesIO(b)) as z:
-        q = [x for x in z.infolist() if re.fullmatch(r"word/document\.xml|xl/sharedStrings\.xml|xl/worksheets/sheet\d+\.xml", x.filename) and x.file_size < 5_000_000]
+        q = [x for x in z.infolist() if re.fullmatch(r"word/document\.xml|xl/sharedStrings\.xml|xl/worksheets/sheet\d+\.xml", x.filename) and x.file_size < 3_000_000][:5]
         return "\n".join(re.sub(r"<[^>]+>", " ", re.sub(r"</(w:p|row|si)>", "\n", z.read(x).decode("utf-8", "replace"))) for x in q)
 
 
