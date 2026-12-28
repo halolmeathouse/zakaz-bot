@@ -1449,7 +1449,7 @@ def test_2_1_guruhida_botga_buyruq(s):
         s.l.d["tasdiq"][i]["chat"] = GURUH
         # Qo'lda yozilgan, kuni yo'q zakaz: sotuvchi 2+1 da kunini aytsa, joyida sana va raqam qo'yiladi
         s.l.d["tasdiq"]["950"] = {"chat": GURUH, "qolda": "Kafe 5 kg", "kalit": None, "rollar": ["menejer"], "tahrir": True, "vaqt": L.hozir().isoformat()}
-        assert "#950 (chiqish: yozilmagan): Kafe 5 kg" in await asbob("zakazlar", kun=2)
+        assert "#950 (chiqish: matniga qarang): Kafe 5 kg" in await asbob("zakazlar", kun=2)
         s.ai.navbat.insert(0, dict(tushunarli=True, bekor=False, matn="Kafe 5 kg", sana="30.12")); n = len(guruh(s))
         assert "joyida tuzatildi" in await asbob("qolda_tahrir", raqam=950, matn="30 da chiqadi") and len(guruh(s)) == n
         assert "CHIQISH SANASI: 30.12" in s.bot.edit_message_text.call_args.args[0] and s.bot.edit_message_text.call_args.kwargs["message_id"] == 950

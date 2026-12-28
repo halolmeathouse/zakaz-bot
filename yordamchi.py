@@ -190,7 +190,7 @@ class Yordamchi:
             chegara = self.hozir() - timedelta(days=min(max(x["kun"], 1), 30))
             q = [(ch["zakaz_vaqt"], k) for k, ch in chatlar.items() if ch.get("zakaz") and ch.get("zakaz_vaqt") and datetime.fromisoformat(ch["zakaz_vaqt"]) >= chegara
                  and ch.get("chat_id") not in self.d["sinov_mijoz"]]
-            qolda = [f"#{i} (chiqish: {t.get('sana') or 'yozilmagan'}): {t['qolda'][:200]}" for i, t in self.d["tasdiq"].items() if t.get("qolda") and not t.get("eskirgan")
+            qolda = [f"#{i} (chiqish: {t.get('sana') or 'matniga qarang'}): {t['qolda'][:200]}" for i, t in self.d["tasdiq"].items() if t.get("qolda") and not t.get("eskirgan")
                      and t.get("vaqt") and datetime.fromisoformat(t["vaqt"]) >= chegara][-40:]
             return (f"{len(q)} ta mijoz\n" + "\n".join(f"[{k}] {self.mijoz_qatori(k, 30)}" for _, k in sorted(q))
                     + (f"\n\nQo'lda yozilgan (qolda_tahrir raqami bilan): {len(qolda)} ta\n" + "\n---\n".join(qolda) if qolda else ""))
