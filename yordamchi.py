@@ -55,7 +55,7 @@ MIJOZ = (str, "mijoz id si, qavs ichidagi yozuv")
 ASBOBLAR = [
     asbob("mijoz_qidir", "Mijozlarni nomi, ismi yoki username bo'yicha qidiradi: id, oxirgi zakaz, oxirgi gap.", ["soz"], soz=(str, "nomning bir qismi, lotin yoki kirill")),
     asbob("suhbat", "Bitta mijoz bilan oxirgi yozishma, kartasi, narxlari va zakazi.", ["mijoz"], mijoz=MIJOZ),
-    asbob("zakazlar", "Bot olgan zakazlar, mijozlar bo'yicha oxirgisi.", ["kun"], kun=(int, "oxirgi necha kun, 1-30")),
+    asbob("zakazlar", "Bot olgan zakazlar, mijozlar bo'yicha oxirgisi, va menejerlar qo'lda yozgan zakazlar.", ["kun"], kun=(int, "oxirgi necha kun, 1-30")),
     asbob("guruh_yozuvlari", "Menejerlar sotuv guruhiga qo'lda yozgan oxirgi 60 ta xabar (zakazlar va gaplar)."),
     asbob("qarz", "ERP dagi qarz, avans, jami sotuv va to'lov (kuniga bir marta yangilanadi, vaqti ko'rsatiladi). nom bo'sh bo'lsa, eng katta qarzdorlar va jami.", nom=(str, "mijoz nomining bir qismi")),
     asbob("savdo", "ERP dagi sotuv: davr bo'yicha jami, turlar va mijozlar. nom berilsa, shu mijozning sotuvlari va odatdagi olish oralig'i ham.", ["dan", "gacha"], dan=(str, "2026-12-01"), gacha=(str, "2026-12-25"), nom=(str, "mijoz nomining bir qismi")),
@@ -64,6 +64,8 @@ ASBOBLAR = [
     asbob("mijozga_yoz", "Bir yoki bir nechta mijozga bir xil xabar tayyorlaydi. Guruhda odam tugmani bosgandan keyin ketadi.", ["mijozlar", "matn"], mijozlar=(list, "mijoz id lari"), matn=(str, "tayyor xabar")),
     asbob("zakaz_yangi", "Mijoz uchun yangi zakazni sotuv guruhiga tashlaydi.", ["mijoz", "matn"], mijoz=MIJOZ, matn=(str, "zakaz, aytilganidek")),
     asbob("zakaz_tahrir", "Mijozning bor zakazini o'zgartiradi.", ["mijoz", "matn"], mijoz=MIJOZ, matn=(str, "nima o'zgarishi, aytilganidek")),
+    asbob("qolda_tahrir", "Menejer guruhga qo'lda yozgan zakazni joyida tuzatadi: chiqish kuni, miqdor, telefon. Raqami zakazlar ro'yxatida yoki xabar linkining oxirida.",
+          ["raqam", "matn"], raqam=(int, "zakaz xabarining raqami"), matn=(str, "nima o'zgarishi, aytilganidek. Masalan: 28.12 da chiqadi")),
     asbob("zakaz_bekor", "Mijozning zakazini bekor qiladi, guruhga yozadi. Mijozga yozilmaydi.", ["mijoz"], mijoz=MIJOZ),
     asbob("topshiriq", "Odam bajaradigan ishni guruhga \"✅ Bajarildi\" tugmasi bilan yozadi.", ["matn"], matn=(str, "juda qisqa buyruq gap, 120 belgigacha, nom, son, summa tushib qolmasin"), kimga=(str, "sotuvchi id si, hammaga bo'lsa bo'sh"), muddat=(str, "25.12 10:00, aytilmasa bo'sh")),
     asbob("topshiriq_yop", "Ochiq topshiriqni yopadi yoki bekor qiladi.", ["raqam", "izoh"], raqam=(int, "ochiq topshiriq raqami"), izoh=(str, "bajarildi yoki bekor qilindi")),
@@ -188,7 +190,10 @@ class Yordamchi:
             chegara = self.hozir() - timedelta(days=min(max(x["kun"], 1), 30))
             q = [(ch["zakaz_vaqt"], k) for k, ch in chatlar.items() if ch.get("zakaz") and ch.get("zakaz_vaqt") and datetime.fromisoformat(ch["zakaz_vaqt"]) >= chegara
                  and ch.get("chat_id") not in self.d["sinov_mijoz"]]
-            return f"{len(q)} ta mijoz\n" + "\n".join(f"[{k}] {self.mijoz_qatori(k, 30)}" for _, k in sorted(q))
+            qolda = [f"#{i} (chiqish: {t.get('sana') or 'yozilmagan'}): {t['qolda'][:200]}" for i, t in self.d["tasdiq"].items() if t.get("qolda") and not t.get("eskirgan")
+                     and t.get("vaqt") and datetime.fromisoformat(t["vaqt"]) >= chegara][-40:]
+            return (f"{len(q)} ta mijoz\n" + "\n".join(f"[{k}] {self.mijoz_qatori(k, 30)}" for _, k in sorted(q))
+                    + (f"\n\nQo'lda yozilgan (qolda_tahrir raqami bilan): {len(qolda)} ta\n" + "\n---\n".join(qolda) if qolda else ""))
         if nom == "guruh_yozuvlari":
             return "\n---\n".join(f"{t['vaqt'][5:16]}: {t['matn']}" for t in self.d["guruh_matn"]) or "Bo'sh"
         if nom == "qarz":
@@ -208,6 +213,11 @@ class Yordamchi:
             return "Matn guruhga tugma bilan chiqdi. Hali yuborilmadi, odam bosishi kerak"
         if nom in ("zakaz_yangi", "zakaz_tahrir", "zakaz_bekor"):
             return await ish(matn=x.get("matn", ""))
+        if nom == "qolda_tahrir":
+            t = self.d["tasdiq"].get(str(x["raqam"]), {})
+            if not t.get("qolda") or t.get("chat") != self.guruh_id:
+                return "Bu raqamda qo'lda yozilgan zakaz yo'q, zakazlar ro'yxatidan qarang"
+            return await self.qolda_tahrir({"msg": x["raqam"]}, x["matn"], bot, m.from_user) or "Zakaz joyida tuzatildi"
         if nom == "topshiriq":
             kimga = x.get("kimga", "")
             if kimga and kimga not in self.sotuvchilar:

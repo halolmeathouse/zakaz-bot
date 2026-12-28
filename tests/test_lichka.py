@@ -1447,6 +1447,13 @@ def test_2_1_guruhida_botga_buyruq(s):
         i = str(s.l.d["chatlar"][KALIT]["guruh_msg"]); s.l.d["tasdiq"][i]["chat"] = ADMIN
         assert "o'zingiz tuzating" in await asbob("zakaz_tahrir", mijoz=KALIT, matn="30 kg")
         s.l.d["tasdiq"][i]["chat"] = GURUH
+        # Qo'lda yozilgan, kuni yo'q zakaz: sotuvchi 2+1 da kunini aytsa, joyida sana va raqam qo'yiladi
+        s.l.d["tasdiq"]["950"] = {"chat": GURUH, "qolda": "Kafe 5 kg", "kalit": None, "rollar": ["menejer"], "tahrir": True, "vaqt": L.hozir().isoformat()}
+        assert "#950 (chiqish: yozilmagan): Kafe 5 kg" in await asbob("zakazlar", kun=2)
+        s.ai.navbat.insert(0, dict(tushunarli=True, bekor=False, matn="Kafe 5 kg", sana="30.12")); n = len(guruh(s))
+        assert "joyida tuzatildi" in await asbob("qolda_tahrir", raqam=950, matn="30 da chiqadi") and len(guruh(s)) == n
+        assert "CHIQISH SANASI: 30.12" in s.bot.edit_message_text.call_args.args[0] and s.bot.edit_message_text.call_args.kwargs["message_id"] == 950
+        assert "yo'q" in await asbob("qolda_tahrir", raqam=951, matn="x")
         n = len(guruh(s)); assert "tashlandi" in await asbob("zakaz_yangi", mijoz=KALIT, matn="30 kg") and len(guruh(s)) == n + 1
         assert "Donar 30 kg" in await asbob("zakazlar", kun=1) and "bekor" in await asbob("zakaz_bekor", mijoz=KALIT)
         assert "topilmadi" in await asbob("zakaz_bekor", mijoz=KALIT) and "id yo'q" in await asbob("zakaz_bekor", mijoz="9:9")

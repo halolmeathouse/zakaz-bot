@@ -459,8 +459,9 @@ class Qolda:
         if not n["tushunarli"] or not n["matn"].strip():
             return "Tushunmadim. Shu savolga qayta javob yozing, masalan: donar 30 kg"
         eski, t["qolda"] = self.qolda_matni(t), n["matn"].strip()[:4000]
-        if t.get("sana") and re.match(r"\d\d\.\d\d", n.get("sana") or ""):
+        if re.match(r"\d\d\.\d\d", n.get("sana") or ""):  # kuni aytilmagan zakazga ham javobdan keyin sana qo'yiladi
             t["sana"] = n["sana"]
+            t.setdefault("raqam_kaliti", f"qolda:{x['msg']}")
             t["raqam"] = self.raqam_ol(t["raqam_kaliti"], t["sana"])
         if (yangi := self.qolda_matni(t)) != eski:
             await bot.edit_message_text(yangi, **ajrat(yangi), chat_id=self.guruh_id, message_id=x["msg"], reply_markup=self.tugma(x["msg"]))
