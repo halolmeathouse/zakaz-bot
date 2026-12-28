@@ -67,6 +67,9 @@ ASBOBLAR = [
     asbob("qolda_tahrir", "Menejer guruhga qo'lda yozgan zakazni joyida tuzatadi: chiqish kuni, miqdor, telefon. Raqami zakazlar ro'yxatida yoki xabar linkining oxirida.",
           ["raqam", "matn"], raqam=(int, "zakaz xabarining raqami"), matn=(str, "nima o'zgarishi, aytilganidek. Masalan: 28.12 da chiqadi")),
     asbob("zakaz_bekor", "Mijozning zakazini bekor qiladi, guruhga yozadi. Mijozga yozilmaydi.", ["mijoz"], mijoz=MIJOZ),
+    asbob("chek_tashla", "Shu gapga biriktirilgan to'lov chekini (rasm, PDF yoki boshqa fayl) buxgalteriyaning cheklar bo'limiga tashlaydi. Faylni boshqa odamga topshiriq qilib bermang, shu asbob bilan o'zingiz tashlang.",
+          ["raqam", "kimdan"], raqam=(int, "biriktirilgan faylning tartib raqami, 1 dan"), kimdan=(str, "mijoz id si, topilmasa kafe yoki odam nomi. Noma'lum bo'lsa avval so'rang"),
+          summa=(int, "chekdagi so'm"), sana=(str, "chekdagi vaqt, 24.12 14:30")),
     asbob("topshiriq", "Odam bajaradigan ishni guruhga \"✅ Bajarildi\" tugmasi bilan yozadi.", ["matn"], matn=(str, "juda qisqa buyruq gap, 120 belgigacha, nom, son, summa tushib qolmasin"), kimga=(str, "sotuvchi id si, hammaga bo'lsa bo'sh"), muddat=(str, "25.12 10:00, aytilmasa bo'sh")),
     asbob("topshiriq_yop", "Ochiq topshiriqni yopadi yoki bekor qiladi.", ["raqam", "izoh"], raqam=(int, "ochiq topshiriq raqami"), izoh=(str, "bajarildi yoki bekor qilindi")),
     asbob("chaqir", "Guruhda odamni belgilab chaqiradi, unga bildirishnoma boradi.", ["odam", "matn"], odam=(str, "odam id si"), matn=(str, "nima uchun, qisqa")),
@@ -218,6 +221,16 @@ class Yordamchi:
             if not t.get("qolda") or t.get("chat") != self.guruh_id:
                 return "Bu raqamda qo'lda yozilgan zakaz yo'q, zakazlar ro'yxatidan qarang"
             return await self.qolda_tahrir({"msg": x["raqam"]}, x["matn"], bot, m.from_user) or "Zakaz joyida tuzatildi"
+        if nom == "chek_tashla":
+            asl = self.ichki_asl[x["raqam"] - 1] if 0 < x["raqam"] <= len(self.ichki_asl) else None
+            if not asl:
+                return "Bu raqamda fayl yo'q. Chekni shu guruhga tashlab yoki unga javob qilib yozishsin"
+            ch, vaqt = chatlar.get(x["kimdan"]) or {"ism": x["kimdan"][:60], "chat_id": 0, "guruh": True, "karta": {"nomi": x["kimdan"][:60]}}, x.get("sana", "").strip()
+            summa = f"{x.get('summa') or 0:,}".replace(",", " ")
+            if asl["uid"] in self.d["korilgan_chek"] or vaqt and x.get("summa") and any(f"💰 {summa} so'm · {vaqt}" in y["matn"] for y in self.d["cheklar"].values()):
+                return "Bu chek cheklar bo'limida allaqachon bor, qayta tashlanmadi"
+            bor = await self.chek_tashla(x["kimdan"] if x["kimdan"] in chatlar else "", ch, {"summa": x.get("summa") or 0, "sana": vaqt, "izoh": ""}, asl, bot)
+            return "Chek buxgalteriyaning cheklar bo'limiga tashlandi" if bor else "Telegram qabul qilmadi, chek tashlanmadi"
         if nom == "topshiriq":
             kimga = x.get("kimga", "")
             if kimga and kimga not in self.sotuvchilar:

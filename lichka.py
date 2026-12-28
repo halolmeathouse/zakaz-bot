@@ -564,6 +564,7 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar, Yandex, Sana, Xodim):
         self.rahbar_sozla()
         self.d.setdefault("narx_royxati", {})
         self.kechikkan, self.tahrirda, self.ichki_navbat = {}, set(), {}
+        self.ichki_fayl, self.ichki_asl = [], []
         if os.environ.get("XOTAM_ID"):
             self.d.setdefault("xotam", int(os.environ["XOTAM_ID"]))
         for x in os.environ.get("MENEJER_ID", "").replace(",", " ").split():
@@ -1619,7 +1620,7 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar, Yandex, Sana, Xodim):
     async def chek_tashla(self, kalit, ch, x, asl, bot):
         """Mijoz chekini kimdan ekani bilan xarajat guruhiga tashlaydi. Chek pul tushganini isbotlamaydi, buni odam tugma bilan tasdiqlaydi."""
         if asl["uid"] in self.d["korilgan_chek"]:
-            return
+            return False
         kafe = (ch.get("karta") or {}).get("nomi") or (ch.get("zakaz") or {}).get("mijoz") or ""
         if sodda(kafe) == sodda(ch["ism"]) and not ch.get("guruh"):
             kafe = ""  # Telegramdagi ism kafe nomi emas
@@ -1636,12 +1637,13 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar, Yandex, Sana, Xodim):
             except TelegramError:
                 log.exception("Chek ketmadi: %s", chat)
         else:
-            return
+            return False
         self.d["korilgan_chek"] = (self.d["korilgan_chek"] + [asl["uid"]])[-1000:]
         self.d["cheklar"][f"{chat}:{y.message_id}"] = {"kalit": kalit, "matn": matn, "shubha": x["izoh"].strip()}
         for k in list(self.d["cheklar"])[:-1000]:
             del self.d["cheklar"][k]
         self.saqla()
+        return True
 
     async def chek_kafesi(self, m, bot):
         """Kafesi noma'lum chekka sotuvchi javob qilib nomini yozsa, chekka yoziladi va mijoz kartasida qoladi."""
@@ -1722,6 +1724,8 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar, Yandex, Sana, Xodim):
             matn = f"Lokatsiya: https://maps.google.com/?q={joy.latitude},{joy.longitude}"
         rasmli = bool(m.photo or m.document)
         self.ichki_yoz(m.message_id, m.from_user.first_name, matn or "[rasm yoki fayl]", m.from_user.id)
+        if rasmli and self.buyuradimi(m.from_user.id):  # fayl oldin, "buni buxgalteriyaga tashla" degan gap keyin kelishi mumkin
+            self.ichki_fayl = [x for x in self.ichki_fayl if self.hozir() - x[0] < timedelta(minutes=10)][-7:] + [(self.hozir(), m.from_user.id, m)]
         if not buyuradi or not (matn or rasmli) or await self.ichki_joy(m, c.bot):
             return
         javob = getattr(m, "reply_to_message", None)
@@ -1742,11 +1746,13 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar, Yandex, Sana, Xodim):
             royxat, navbat[:] = sorted(navbat), []
             matn, eski, aniq = "\n".join(x[1] for x in royxat), "\n---\n".join(dict.fromkeys(x[2] for x in royxat if x[2])), any(x[3] for x in royxat)
             async with self.buyruq_qulfi:  # ikki kishi birdan yozsa, navbat bilan
-                for x in (javob, m):
-                    if x and aniq and (x.photo or x.document):
-                        await self.rasm_ol("2+1", x)
-                self.asl_fayl.pop("2+1", None)
+                fayllar = [javob] if javob and (javob.photo or javob.document) else []
+                fayllar += [x for v, kim, x in self.ichki_fayl if kim == m.from_user.id and (not fayllar or x is m)]
+                for x in fayllar:
+                    await self.rasm_ol("2+1", x)
+                self.ichki_asl = self.asl_fayl.pop("2+1", [])
                 y = await self.yordam(m, matn, eski, self.rasm.pop("2+1", []), aniq, c.bot)
+                self.ichki_fayl = [x for x in self.ichki_fayl if x[2] not in fayllar] if self.ichki_asl else self.ichki_fayl
         if y:
             j = await m.reply_text(y[:4000])
             self.ichki_yoz(j.message_id, "bot", y, m.from_user.id)

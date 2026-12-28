@@ -2107,3 +2107,32 @@ def test_chek_har_xil_faylda(s):
         assert [a.args[:2] for a in s.bot.send_document.call_args_list] == [(-7, f"F{i}") for i in range(4)]
         assert [x["type"] for x in sorov[-1]] == ["text", "document", "text", "document", "text", "text", "text", "text"] and "katta.pdf" in str(sorov[-1])
     yur(f)
+
+
+def test_2_1_da_kelgan_chek_buxgalteriyaga_tushadi(s):
+    async def f():
+        s.l.topshiriq_id, s.l.sotuvchilar, s.l.xarajat_id, s.l.xarajat_mavzu = -8, {"5": "Bunyod"}, -7, 2
+        s.bot.send_document.side_effect = [N(message_id=i) for i in range(500, 510)]
+        def pdf(i):
+            d = AsyncMock(file_id=f"F{i}", file_unique_id=f"u{i}", file_size=9, mime_type="application/pdf", file_name="chek.pdf")
+            d.get_file.return_value.download_as_bytearray.return_value = bytearray(b"%PDF"); return d
+        async def yoz(gap, *asboblar, **k):
+            navbat = iter([*[N(stop_reason="tool_use", container=None, usage=N(input_tokens=1, cache_read_input_tokens=0, output_tokens=1),
+                              content=[N(type="tool_use", id="1", name="chek_tashla", input=x)]) for x in asboblar],
+                           N(stop_reason="end_turn", container=None, usage=N(input_tokens=1, cache_read_input_tokens=0, output_tokens=1), content=[N(type="text", text="ok")])])
+            sorov = []
+            async def create(**q): sorov.append(str(q["messages"])); return next(navbat)
+            s.l.claude = N(beta=N(messages=N(create=create)))
+            await s.l.ichki_guruh(ichki(gap, **k), s.c); return sorov
+        # Fayl oldin (uzatilgan), gap keyin
+        await s.l.ichki_guruh(ichki(None, document=pdf(1), forward_origin=N()), s.c)
+        q = await yoz("Donarbek buni buxgalteriyaga tashla", dict(raqam=1, kimdan="Oybek aka", summa=7000000, sana="28.12 12:32"))
+        a = s.bot.send_document.call_args
+        assert a.args == (-7, "F1") and a.kwargs["caption"] == "🏪 Oybek aka\n👤 Oybek aka\n💰 7 000 000 so'm · 28.12 12:32" and "application/pdf" in q[0] and "tashlandi" in q[1]
+        assert not s.l.ichki_fayl
+        # O'sha chekning boshqa nusxasi ikkinchi marta tushmaydi
+        q = await yoz(None, dict(raqam=1, kimdan="Oybek aka", summa=7000000, sana="28.12 12:32"), caption="Donarbek chek", document=pdf(2))
+        assert s.bot.send_document.call_count == 1 and "allaqachon bor" in q[1]
+        q = await yoz("Donarbek chekni tashla", dict(raqam=1, kimdan="x"))
+        assert "fayl yo'q" in q[1]
+    yur(f)
