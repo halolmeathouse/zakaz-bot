@@ -2041,6 +2041,11 @@ def test_kelish_videosi_tekshiriladi(s, monkeypatch, tmp_path):
         # Kech kelib, erta vaqtni aytsa yozilmaydi; sana noto'g'ri bo'lsa ham
         qoy("2026-12-28T09:45:00+05:00"); n(vaqt="09:00", sana="27.12"); await s.l.davomat_video(v(6, "Fatxulla"), s.c)
         assert "sana noto'g'ri aytilgan (27.12), 09:00 deb aytilgan, video esa 09:45 da keldi" in ichkida(s)[-1] and "keldi" not in kun()["6"]
+        # ffmpeg o'rnatilmagan server: Telegramning o'z rasmi ko'riladi
+        monkeypatch.setattr(V.shutil, "which", lambda x: None)
+        x = v(6, "Fatxulla"); x.video_note.thumbnail = N(get_file=AsyncMock(return_value=N(download_as_bytearray=AsyncMock(return_value=b"jpg"))))
+        n(vaqt="09:44", ofis=False); await s.l.davomat_video(x, s.c)
+        assert "yozilmadi: ofis ko'rinmayapti." in ichkida(s)[-1] and str(s.ai.sorov[-1]).count("data:image/jpeg") == 1
         # Texnik xato sotuvchiga zarar qilmaydi
         s.l.eleven_eshit.side_effect = RuntimeError; await s.l.davomat_video(v(6, "Fatxulla"), s.c)
         assert kun()["6"]["keldi"] == "09:45"

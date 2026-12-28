@@ -6,6 +6,7 @@ import io
 import logging
 import os
 import re
+import shutil
 import tempfile
 from datetime import timedelta
 
@@ -28,7 +29,7 @@ async def kadrlar(video, soni=4):
     with tempfile.TemporaryDirectory() as d:
         with open(f"{d}/v.mp4", "wb") as f:
             f.write(video)
-        p = await asyncio.create_subprocess_exec("ffmpeg", "-v", "error", "-i", f"{d}/v.mp4", "-vf", "fps=1", "-frames:v", "60", f"{d}/%02d.jpg", stderr=asyncio.subprocess.PIPE)
+        p = await asyncio.create_subprocess_exec("ffmpeg", "-v", "error", "-threads", "1", "-i", f"{d}/v.mp4", "-vf", "fps=1", "-frames:v", "60", f"{d}/%02d.jpg", stderr=asyncio.subprocess.PIPE)
         try:
             _, xato = await asyncio.wait_for(p.communicate(), 60)
         except asyncio.TimeoutError:
@@ -40,9 +41,18 @@ async def kadrlar(video, soni=4):
         return [rasm_url(x) for x in sorted({q[i * (len(q) - 1) // max(soni - 1, 1)] for i in range(soni)})]
 
 
+async def muqova(video):
+    """Serverda ffmpeg yo'q bo'lsa: Telegram videoga o'zi qo'ygan bitta kichik rasm."""
+    return [data_url(bytes(await (await video.thumbnail.get_file()).download_as_bytearray()))] if video.thumbnail else []
+
+
+def data_url(b):
+    return "data:image/jpeg;base64," + base64.b64encode(b).decode()
+
+
 def rasm_url(yol):
     with open(yol, "rb") as f:
-        return "data:image/jpeg;base64," + base64.b64encode(f.read()).decode()
+        return data_url(f.read())
 
 
 class Video:
@@ -53,7 +63,7 @@ class Video:
         try:
             b = io.BytesIO(bytes(await (await m.video_note.get_file()).download_as_bytearray()))
             b.name = "video.mp4"
-            rasmlar, gap = await asyncio.gather(kadrlar(b.getvalue()), self.eleven_eshit(b) if self.eleven else self.openai_eshit(b))
+            rasmlar, gap = await asyncio.gather(kadrlar(b.getvalue()) if shutil.which("ffmpeg") else muqova(m.video_note), self.eleven_eshit(b) if self.eleven else self.openai_eshit(b))
             namuna = [rasm_url(y) for y in sorted(glob.glob(os.path.join(os.path.dirname(os.path.abspath(self.fayl)), "ofis*.jpg")))[:3]]
             n = await self.sora(VIDEO_QOIDA, f"Birinchi {len(namuna)} ta rasm ofis namunasi, qolgani video kadrlari.\nVIDEODAGI GAP: {gap.strip() or '(gapirmagan)'}", VIDEO_SXEMA, [*namuna, *rasmlar])
         except Exception:
@@ -73,6 +83,6 @@ class Video:
                 vaqt = n["vaqt"]
             else:
                 kam.append(f"{n['vaqt']} deb aytilgan, video esa {vaqt} da keldi")
-        if not n["ofis"]:
+        if rasmlar and not n["ofis"]:
             kam.append("ofis ko'rinmayapti")
         return vaqt, kam

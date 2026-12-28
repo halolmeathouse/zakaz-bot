@@ -53,7 +53,7 @@ class Rahbar(Video):
         self.d.setdefault("dam_kunlari", {})
         self.d.setdefault("rahbar", {})
         if self.jadval and not shutil.which("ffmpeg"):
-            log.warning("ffmpeg yo'q: kelish videosi tekshirilmaydi, video kelgan vaqt yoziladi")
+            log.warning("ffmpeg yo'q: kelish videosining faqat bitta kadri ko'riladi")
 
     def ishdagilar(self, kun=None):
         kun = kun or self.hozir()
