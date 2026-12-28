@@ -7,12 +7,17 @@ import html
 import logging
 import os
 import re
+import shutil
 import textwrap
 from datetime import datetime, timedelta
+
+from video import Video
 
 log = logging.getLogger("lichka")
 KEL, KET = "09:00", "18:00"
 KECH_CHEGARA = 5  # shuncha daqiqagacha kechikish hisoblanmaydi
+OYLAR = "yanvar fevral mart aprel may iyun iyul avgust sentabr oktabr noyabr dekabr".split()
+HAFTA = "dushanba seshanba chorshanba payshanba juma shanba yakshanba".split()
 KUNLAR = "Du Se Cho Pa Ju Sha Yak".split()
 SAVOLLAR = (  # tushlikdan keyingi yengil savol, kuniga bittadan
     "Bugun eng qiziq mijoz kim bo'ldi?", "Bitta ertakdagi sehrli tayoq bo'lsa, savdoda nimani o'zgartirardingiz?", "Kimga donar sotish qiyinroq: vegetarianga yoki qaynonaga? 😄",
@@ -36,7 +41,7 @@ def davomiylik(d):
     return " ".join(x for x in (f"{d // 60} soat" if d >= 60 else "", f"{d % 60} daqiqa" if d % 60 else "") if x) or "0 daqiqa"
 
 
-class Rahbar:
+class Rahbar(Video):
     """Lichka uchun qo'shimcha. self.d["davomat"]: kun -> {id: {keldi, ketdi}}, self.d["rejalar"]: oxirgi reja va hisobotlar."""
 
     def rahbar_sozla(self):
@@ -47,6 +52,8 @@ class Rahbar:
         self.d.setdefault("rejalar", [])
         self.d.setdefault("dam_kunlari", {})
         self.d.setdefault("rahbar", {})
+        if self.jadval and not shutil.which("ffmpeg"):
+            log.warning("ffmpeg yo'q: kelish videosi tekshirilmaydi, video kelgan vaqt yoziladi")
 
     def ishdagilar(self, kun=None):
         kun = kun or self.hozir()
@@ -112,6 +119,14 @@ class Rahbar:
             else:
                 q.append("📝 Bugun nima qildingiz? Zakaz, yangi mijoz, undirilgan pul. Shu xabarga yozib yoki ovozda javob bering")
         elif "keldi" not in x:
+            vaqt, kam = await self.kelish_tekshir(m, x)
+            if "keldi" in x:  # tekshirilayotganda ikkinchi videosi yozib bo'lingan
+                return True
+            if kam:
+                x.setdefault("urinish", f"{hozir:%H:%M}")
+                self.ichki_yoz(m.message_id, m.from_user.first_name, "[video: ishga keldi, lekin to'liq emas]", m.from_user.id)
+                await self.rahbar_yoz(bot, f"🎥 {self.belgi(uid)}, vaqtingiz hali yozilmadi: {html.escape(', '.join(kam))}. Videoni qayta tashlang. {self.video_namuna()}")
+                return True
             x["keldi"] = vaqt
             kech = daqiqa(vaqt) - daqiqa(KEL)
             q = [f"✅ {self.belgi(uid)}, keldingiz: {vaqt}" + (f" ({davomiylik(kech)} kech)" if kech > KECH_CHEGARA else "")]
@@ -124,6 +139,10 @@ class Rahbar:
         self.ichki_yoz(m.message_id, m.from_user.first_name, "[video: ishga keldi yoki ketdi]", m.from_user.id)
         await self.rahbar_yoz(bot, "\n".join(q))
         return True
+
+    def video_namuna(self):
+        hozir = self.hozir()
+        return f"Ofis ko'rinib tursin va ayting: \"Bugun {hozir.day}-{OYLAR[hozir.month - 1]}, {HAFTA[hozir.weekday()]}, soat {hozir:%H:%M} da keldim\""
 
     @staticmethod
     def qisqa_ish(t):
@@ -141,6 +160,9 @@ class Rahbar:
             x, ishda = yozuv.get(uid, {}), uid in self.ishdagilar(kun)
             if not x:
                 q.append(f"{self.sotuvchilar[uid]}: " + ("video yo'q" if ishda else "dam"))
+                continue
+            if not x.get("keldi") and x.get("urinish"):
+                q.append(f"{self.sotuvchilar[uid]}: videosi to'liq emas ({x['urinish']})" + (f", ketdi {x['ketdi']}" if x.get("ketdi") else ""))
                 continue
             kech = daqiqa(x["keldi"]) - daqiqa(KEL) if x.get("keldi") else 0
             ortiq = daqiqa(x["ketdi"]) - daqiqa(KET) if x.get("ketdi") else 0
@@ -200,7 +222,7 @@ class Rahbar:
     async def kelmadi(self, bot, ishda, yozuv):
         yoq = [u for u in ishda if not yozuv.get(u, {}).get("keldi")]
         if yoq:
-            await self.rahbar_yoz(bot, f"⏰ {', '.join(map(self.belgi, yoq))}, ishga keldingizmi? Kelganingizda video xabar tashlang")
+            await self.rahbar_yoz(bot, f"⏰ {', '.join(map(self.belgi, yoq))}, ishga keldingizmi? Kelganingizda video xabar tashlang. {self.video_namuna()}")
 
     async def hafta_boshi(self, bot, ishda, yozuv):
         hozir = self.hozir()

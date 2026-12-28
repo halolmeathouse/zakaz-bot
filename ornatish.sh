@@ -19,7 +19,7 @@ TARMOQ=${TARMOQ:-lichka-zakaz}
 export DEBIAN_FRONTEND=noninteractive
 
 apt-get update -q
-apt-get install -yq git python3-venv
+apt-get install -yq git python3-venv ffmpeg
 id zakazbot >/dev/null 2>&1 || useradd --system --home "$JOY" --shell /usr/sbin/nologin zakazbot
 if [ -d "$JOY/.git" ]; then
   git -C "$JOY" fetch -q origin "$TARMOQ"

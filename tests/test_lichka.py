@@ -2019,3 +2019,29 @@ def test_xodimga_ovozli_javob(s, monkeypatch):
         await s.l.xabar(m("ha hozir", kim=EGA), s.c); await s.l.xabar(m("yaxshi, qachon"), s.c); await asyncio.sleep(.05)
         assert len(ichkida(s)) == n and s.bot.send_voice.call_count == 2 and len(s.ai.sorov) == 2
     yur(f)
+
+
+def test_kelish_videosi_tekshiriladi(s, monkeypatch, tmp_path):
+    import subprocess, video as V
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=d=6:s=240x240:r=10", str(tmp_path / "a.mp4")], check=True)
+    fayl = N(download_as_bytearray=AsyncMock(return_value=(tmp_path / "a.mp4").read_bytes()))
+    async def f():
+        qoy = rahbarli(s, monkeypatch, "2026-12-28T09:02:00+05:00"); s.l.eleven = "k"
+        s.l.eleven_eshit = AsyncMock(return_value="Bugun yigirma sakkizinchi dekabr")
+        v = lambda uid, ism: ichki(None, uid, ism, video_note=N(file_size=1, get_file=AsyncMock(return_value=fayl)))
+        n = lambda **k: s.ai.navbat.append({**dict(sana="28.12", vaqt="", ofis=True, korinadi="xona"), **k})
+        kun = lambda: s.l.d["davomat"]["2026-12-28"]
+        n(ofis=False); assert await s.l.davomat_video(v(5, "Bunyod"), s.c)
+        assert "vaqt aytilmagan, ofis ko'rinmayapti" in ichkida(s)[-1] and "28-dekabr, dushanba, soat 09:02" in ichkida(s)[-1] and "keldi" not in kun()["5"]
+        assert str(s.ai.sorov[-1]).count("data:image/jpeg") == 4 and "yigirma sakkizinchi" in str(s.ai.sorov[-1])
+        assert "to'liq emas (09:02)" in s.l.davomat_kuni(s.l.hozir())
+        # Qayta tashlaganda birinchi videosining vaqtini aytsa ham to'g'ri: aytilgan vaqt yoziladi
+        qoy("2026-12-28T09:20:00+05:00"); n(vaqt="09:01"); await s.l.davomat_video(v(5, "Bunyod"), s.c)
+        assert kun()["5"]["keldi"] == "09:01" and "keldingiz: 09:01" in ichkida(s)[-1]
+        # Kech kelib, erta vaqtni aytsa yozilmaydi; sana noto'g'ri bo'lsa ham
+        qoy("2026-12-28T09:45:00+05:00"); n(vaqt="09:00", sana="27.12"); await s.l.davomat_video(v(6, "Fatxulla"), s.c)
+        assert "sana noto'g'ri aytilgan (27.12), 09:00 deb aytilgan, video esa 09:45 da keldi" in ichkida(s)[-1] and "keldi" not in kun()["6"]
+        # Texnik xato sotuvchiga zarar qilmaydi
+        s.l.eleven_eshit.side_effect = RuntimeError; await s.l.davomat_video(v(6, "Fatxulla"), s.c)
+        assert kun()["6"]["keldi"] == "09:45"
+    yur(f)
