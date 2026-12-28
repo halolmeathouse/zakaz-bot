@@ -187,13 +187,14 @@ Aytilmagan maydon bo'sh qator bo'lsin.
   Sizning so'zingiz bilan, 10 so'zgacha. Mijoz gapini ko'chirmang, "mijoz aytdi", "dedi" demang, sotuvchi ismi, iltimos, salom, shikoyat, savol va noaniqlikni bu yerga yozmang. Kerak bo'lmasa bo'sh.
 - noaniq: faqat sotuvchilar o'qiydi. Nimasi noaniq yoki nimani taxmin qilganingiz, juda qisqa: "kotlet turi aytilmagan, 100gr deb yozdim". Bo'lmasa bo'sh.
 - yetkazish: juda qisqa, "24.12 09:00" ko'rinishida; soat aytilmasa faqat sana. "ertaga" kabi so'zni sanaga aylantiring.
-  Soat 00:00-05:00 da "ertaga" noaniq: "24.12 (ertaga dedi)" deb yozing. Filiallarga vaqt har xil bo'lsa: "24.12 09:00 Yunusobod, 12:00 Sergeli".
+  Soat 00:00-05:00 da "ertaga" noaniq: kunini yozing, noaniq maydoniga "tunda ertaga dedi, 24.12 deb yozdim" deng. Filiallarga vaqt har xil bo'lsa: "24.12 09:00 Yunusobod, 12:00 Sergeli".
   Toshkentga yetkazish vaqti 10:00-14:00 (odatdagisi) yoki 14:00-19:00, zakaz bir kun oldin olinadi:
   soat aytilmasa "25.12 10:00-14:00", "tushdan keyin" yoki "kechga" desa "25.12 14:00-19:00". Mijoz aniq soat aytsa, aytganini yozing.
   Savolda "Kun aytilmasa" qatori bo'lsa, u shu mijoz uchun ustun: mijoz kunni aytmasa o'sha kunni, soatni aytmasa "10:00 dan" ni yozing ("25.12 10:00 dan").
   Mijoz o'zi aytgan kun va soat har doim ustun. Joriy zakazda kun turgan bo'lsa va mijoz uni o'zgartirmasa, kun o'zgarmaydi. Kun aytilmagani shubha emas.
   Kun aytilmasa ertangi sana; soat 00:00-05:00 da kun aytilmasa bo'sh qoldiring va yangi mijozdan qaysi kunga ekanini so'rang.
   Shu kunning o'ziga so'rasa yoki mijoz yo menejer Yandexdan yuborishni aytsa "24.12, Yandex orqali" (mijoz mashinani o'zi yuborsa yoki o'zi olib ketsa bunday yozmang, izohga yozing). Viloyatga vaqt oralig'ini qo'shmang, kun aytilmasa bo'sh qoldiring.
+  Viloyatga yetkazish maydoni yuk Toshkentdan CHIQADIGAN kun. Chiqish kuni ham, yetib borish kuni ham aytilsa: chiqish kunini yozing, "31.12 da yetib borishi kerak" izohga. Faqat yetib borish kuni aytilsa o'shani yozing va noaniq maydoniga "qaysi kuni chiqadi?" deng.
 
 - mahsulotning narx va soni maydoni, jami, shubha faqat sotuv guruhi uchun, ularni mijozga aytmang:
   narx: 1 kg yoki 1 dona narxi so'mda. Avval kartadagi "narxlar", u yerda bo'lmasa narxlar ro'yxati. Aniq mos mahsulot topilmasa 0.
@@ -260,7 +261,7 @@ Ma'nosi javob bilan bir xil, samimiy jonli gap, 1-3 qisqa gap. Hamma son, sana, 
 
 TAHRIR_QOIDA = """Halol Meat House sotuv menejeri guruhdagi mijoz zakaziga tuzatish yozdi. Joriy zakazga shu tuzatishni kiritib, zakazni to'liq qaytaring.
 Menejer aytmagan narsaga tegmang: nomlar, miqdorlar va boshqa maydonlar o'z holicha qolsin.
-- yetkazish: "24.12 09:00" ko'rinishida, "ertaga" kabi so'zni sanaga aylantiring.
+- yetkazish: "24.12 09:00" ko'rinishida, "ertaga" kabi so'zni sanaga aylantiring. Viloyat zakazida yuk Toshkentdan chiqadigan kun; menejer "falon kuni chiqadi" desa shu kun.
 - narx: 1 kg yoki 1 dona narxi so'mda. Menejer aytgani, bo'lmasa kartadagi "narxlar", bo'lmasa narxlar ro'yxati; topilmasa 0. "98 ming" = 98000.
 - soni: narx birligidagi umumiy miqdor ("8 ta, 30 kg dan" = 240), noaniq bo'lsa 0.
 - jami: menejer umumiy summani o'zi aytsa shu son. Aytmasa: mahsulot yoki narx o'zgargan bo'lsa 0, o'zgarmasa avvalgisi.
@@ -368,6 +369,7 @@ def mijoz_nomi(ch):
 
 def yetkazish_kuni(x):
     """Faqat kuni. Mijoz soat aytmaganda qo'yiladigan odatdagi oraliq yozilmaydi, o'zi aytgan soat qoladi."""
+    x = re.sub(r"\s*\([^)]*dedi[^)]*\)", "", x)  # noaniqlik 2+1 da so'raladi, bu yerda turmaydi
     if len(re.findall(r"\d:\d\d", x)) > (2 if re.search(r"\d:\d\d\s*-\s*\d", x) else 1):
         return x.strip()  # filiallarga har xil soat aytilgan
     x = re.sub(r"\s*(\b10:00\s*-\s*14:00\b|\b10:00 dan\b)", "", x)

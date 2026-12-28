@@ -52,9 +52,10 @@ def matn_kuni(matn, hozir):
     """Menejer qo'lda yozgan zakaz qaysi kuni chiqadi. Kun yozilmagan bo'lsa doimiy mijoz qoidasi: 10:00 gacha shu kuni, keyin ertasiga."""
     q = [x.lower().replace("ʻ", "'").replace("’", "'") for x in matn.splitlines() if not re.search(r"buyurtma\s+(sana|berilgan)", x, re.I)]
     yaqin = lambda k: k and -2 < (k.date() - hozir.date()).days < 60 and k
-    for x in q:
-        if re.search(r"yetka|chiq|muddat|достав", x) and (k := yaqin(sanasi(x, hozir))):
-            return f"{k:%d.%m}"
+    for soz in (r"chiq|jo'na|отправ", r"yetka|muddat|достав"):  # viloyatga chiqish kuni yetib borish kunidan oldin turadi
+        for x in q:
+            if re.search(soz, x) and (k := yaqin(sanasi(x, hozir))):
+                return f"{k:%d.%m}"
     hammasi = "\n".join(q)
     for soz, n in ((r"\bindin", 2), (r"\bertaga|\bэртага|\bзавтра", 1), (r"\bbugun|\bбугун|\bсегодня", 0)):
         if re.search(soz, hammasi):

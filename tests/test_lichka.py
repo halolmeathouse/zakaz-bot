@@ -1941,8 +1941,10 @@ def test_chiqish_sanasi_va_kunlik_raqam(s, monkeypatch):
     import sana as S
     hozir = datetime.fromisoformat("2026-12-28T11:00:00+05:00")  # dushanba
     for matn, kun in (("Bek 5 kg", "29.12"), ("Bek 5 kg bugun", "28.12"), ("Bek 5 kg\nErtaga", "29.12"), ("Bek 10.800 dan 5 kg\n31.12 ga", "31.12"), ("Bek 5 kg 30-dekabr", "30.12"),
-                      ("Bek\nBuyurtma sanasi: 28.12\nYetkazib berish: 02.01\n5 kg", "02.01"), ("Bek 5 kg payshanba kuni", "31.12"), ("Bek 5 kg 30 sanaga", "30.12"), ("Bek 5 kg yandex", "28.12")):
+                      ("Bek\nBuyurtma sanasi: 28.12\nYetkazib berish: 02.01\n5 kg", "02.01"), ("Bek 5 kg payshanba kuni", "31.12"), ("Bek 5 kg 30 sanaga", "30.12"), ("Bek 5 kg yandex", "28.12"),
+                      ("Bek 5 kg\nYetkazib berish: 31.12\nYuk 30.12 da chiqariladi", "30.12")):
         assert S.matn_kuni(matn, hozir) == kun, matn
+    assert L.yetkazish_kuni("29.12 (ertaga dedi)") == "29.12"
     assert S.chiqish_qatori("02.01 11:00", hozir) == "🟣 CHIQISH SANASI: 02.01 (shanba) 11:00" and S.ajrat("oddiy matn") == {}
     assert S.ajrat("🔴 CHIQISH SANASI: 28.12\nx")["entities"][0].length == 24
 
