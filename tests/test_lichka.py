@@ -34,7 +34,7 @@ class AI:
 
 @pytest.fixture
 def s(tmp_path, monkeypatch):
-    monkeypatch.setattr(L, "KUTISH", 0.03)
+    monkeypatch.setattr(L, "KUTISH", 0.03); monkeypatch.setattr(L, "ICHKI_KUTISH", 0)
     monkeypatch.setattr(L, "YANGI_ROLLAR", ["menejer", "xotam"])  # eski, ikki tasdiqli tartib ham sinalsin
     monkeypatch.setattr(L, "KECHIK_SOAT", (0, 0))
     ai = AI()
@@ -440,7 +440,7 @@ def test_hamkor_zakazi_ozi_yozganidek_tushadi(s):
         s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z(mahsulotlar=ikki, izoh=""))]
         await s.l.xabar(m("Катлет.  20 кг\nдонар жаренный - 40kg\nertaga majlis bor"), s.c); await asyncio.sleep(.1)
         matn = guruh(s)[-1].args[1]
-        assert "\nКатлет.  20 кг\nдонар жаренный - 40kg\nYo'q nom - 1 kg\n" in matn and "majlis" not in matn
+        assert "\nКатлет.  20 кг\nдонар жаренный - 40kg\nYo'q nom - 1 kg" in matn and "majlis" not in matn
         assert "harfma-harf" in s.ai.sorov[-1]["messages"][1]["content"][-1]["text"]
     yur(f)
 
@@ -687,10 +687,10 @@ def zakaz(ch=None, **k):
 
 def test_guruh_matni():
     asl = L.zakaz_matni(zakaz(yetkazish="24.12 10:00-14:00", izoh="bo'yi kaltaroq bo'lsin", shubha=True))
-    assert asl == ("📄 Yangi buyurtma\n\nMijoz: Test Kafe (B)\n\nKotlet 120gr 100 ta\n\nBuyurtma sanasi: 23.12\nYetkazib berish: 24.12\n\n"
+    assert asl == ("🟢 CHIQISH SANASI: 24.12 (payshanba)\n📄 Yangi buyurtma\n\nMijoz: Test Kafe (B)\n\nKotlet 120gr 100 ta\n\nBuyurtma sanasi: 23.12\n\n"
                    "Jami to'lov:\nTelefon: 901112233\nManzil: Keles\n\nIzoh: bo'yi kaltaroq bo'lsin")  # narxi kelishilmagan: jami bo'sh, mijozning gapi yo'q
     for a, b in (("", ""), ("24.12 10:00 dan", " 24.12"), ("24.12 14:00-19:00", " 24.12 tushdan keyin"), ("24.12 09:00", " 24.12 09:00"), ("24.12, Yandex orqali", " 24.12, Yandex orqali"), ("26.12 09:00 Yunusobod, 10:00 dan Sergeli", " 26.12 09:00 Yunusobod, 10:00 dan Sergeli")):
-        assert f"Yetkazib berish:{b}\n" in L.zakaz_matni(zakaz(yetkazish=a))
+        assert L.zakaz_matni(zakaz(yetkazish=a)).split("\n")[0].split("SANASI:")[1].replace(" (payshanba)", "").replace(" (shanba)", "") == b
     assert "Jami to'lov: 950.000 so'm\n" in L.zakaz_matni(zakaz(jami=950000))
     assert "Jami to'lov: 1.020.000 so'm\n" in L.zakaz_matni(zakaz({"karta": {"nomi": "T", "manzil": "K", "narxlar": {"kotlet 120 gr": 10200}}}))
     nom = lambda k, ism, **y: L.mijoz_nomi(zakaz({"karta": k, "ism": ism}, **y))
@@ -1091,11 +1091,11 @@ def test_andozali_mijoz_pauzada_ham_guruhga(s):
         s.l.d["chatlar"]["g:-7:60"] = ch
         await s.l._guruhga("g:-7:60", ch, s.bot, False)
         a = guruh(s)[0]
-        assert a.args[1] == "25.12\nTarmoq-4 Minor filiali\n@minor\nTovuq donar 2 ta karobka" and a.kwargs["message_thread_id"] == 77
+        assert a.args[1] == "🔵 CHIQISH SANASI: 25.12 (juma)\n📄 Yangi buyurtma №1\n\nTarmoq-4 Minor filiali\n@minor\nTovuq donar 2 ta karobka" and a.kwargs["message_thread_id"] == 77
         tugmalar = a.kwargs["reply_markup"].inline_keyboard
         assert len(tugmalar) == 1 and [x.text for x in tugmalar[0]] == ["🧭 Yandex Navigator"] and "41.3,69.2" in tugmalar[0][0].url
         ch["zakaz"]["yetkazish"] = "26.12 15:00"
-        assert L.zakaz_matni(ch).startswith("26.12 15:00\n")
+        assert L.zakaz_matni(ch).startswith("🟣 CHIQISH SANASI: 26.12 (shanba) 15:00\n")
         assert s.l.chiqish({"karta": {}}) == ADMIN  # boshqalar pauzada
     yur(f)
 
@@ -1157,10 +1157,10 @@ def test_mijoz_shabloni_ozgarishsiz_tushadi(s):
         await yoz("Додо 6 Новза\nДонар 4 кг", "2026-12-24T10:00:00+05:00")
         await yoz("Додо 6 Новза\nДонар 5 кг", "2026-12-24T10:10:00+05:00")
         a = guruh(s)
-        assert [x.args[1] for x in a] == ["Додо 6 Новза\nДонар 4 кг", "Додо 6 Новза\nДонар 5 кг"] and a[1].kwargs["message_thread_id"] == 58
+        assert [x.args[1].split("\n\n", 1)[1] for x in a] == ["Додо 6 Новза\nДонар 4 кг", "Додо 6 Новза\nДонар 5 кг"] and a[1].kwargs["message_thread_id"] == 58
         assert [x.text for q in a[1].kwargs["reply_markup"].inline_keyboard for x in q] == ["🧭 Yandex Navigator"]
         await yoz("(xabarini tuzatdi) Додо 6 Новза\nДонар 6 кг", "2026-12-24T10:20:00+05:00")
-        assert s.bot.edit_message_text.call_args.args[0] == "Додо 6 Новза\nДонар 6 кг"
+        assert s.bot.edit_message_text.call_args.args[0].split("\n\n", 1)[1] == "Додо 6 Новза\nДонар 6 кг"
         await yoz("Заказ отменил", "2026-12-24T10:30:00+05:00")
         assert guruh(s)[-1].args[1] == "❌ Tarmoq Novza zakazni bekor qildi"
         assert not [x for x in s.bot.send_message.call_args_list if x.args[0] == -7]
@@ -1370,7 +1370,7 @@ def test_guruhda_dubl_zakaz_bolmaydi(s):
     async def f():
         s.l.mavzu_id, s.l.masul = 9, {"har_muammo": [["5", "Bunyod"]]}
         s.l.d["chatlar"][KALIT] = dict(tarix=[], zakaz=None, karta={"nomi": "Bek"}, yangi_mijoz=False)
-        def tola(): return [a for a in guruh(s) if a.args[1].startswith("📄")]
+        def tola(): return [a for a in guruh(s) if "\n📄 Yangi" in a.args[1]]
         def belgi(): return [a.args[1] for a in guruh(s) if "id=5" in a.args[1]]
         # Menejer oldin yozgan: bot tashlamaydi, miqdor farqini aytadi
         i = await menejer("Bek 5 kg donar")
@@ -1552,7 +1552,7 @@ def test_qolda_yozilgan_zakaz_bitta_xabarda(s, monkeypatch):
         b = await yoz("Yangi kafe\n10 kg donr"); await yoz("Yangi kafe\n10 kg donar", tahrir=b); r = await yoz("Sergeli", javob=b); g2 = await yoz(geo=(41.42, 69.42))
         await asyncio.sleep(.1)
         x = guruh(s)
-        assert [q.args[1] for q in x] == ["Moskva shaurma\nTovuq donar 1 ta 5 kg", "Yangi kafe\n10 kg donar\nSergeli"] and all(q.kwargs["message_thread_id"] == 9 for q in x)
+        assert [q.args[1].split("\n\n", 1)[1] for q in x] == ["Moskva shaurma\nTovuq donar 1 ta 5 kg", "Yangi kafe\n10 kg donar\nSergeli"] and all(q.kwargs["message_thread_id"] == 9 for q in x)
         assert "41.31" in str(x[0].kwargs["reply_markup"]) and "41.42" in str(x[1].kwargs["reply_markup"]) and "asdiq" not in str(x[0].kwargs["reply_markup"])
         assert sorted(ochgan()) == [a, g1, b, r, g2] and s.l.d["kartalar"]["77"]["lokatsiya"] == [41.31, 69.21]
         # Gap, sana va boshqa bo'limga tegilmaydi
@@ -1563,7 +1563,7 @@ def test_qolda_yozilgan_zakaz_bitta_xabarda(s, monkeypatch):
         # Bazadagi joy, keyin kelgan lokatsiya va kim yozgani
         await yoz("Dots\n5 kg", kim=5); await yoz("Nomsiz 3 kg", kim=5); await asyncio.sleep(.1)
         x = guruh(s)[2:]
-        assert yol(x[0]) and not yol(x[1]) and x[1].args[1] == "Nomsiz 3 kg\n✍️ Bunyod"
+        assert yol(x[0]) and not yol(x[1]) and x[1].args[1].split("\n\n", 1)[1] == "Nomsiz 3 kg\n✍️ Bunyod"
         g = await yoz(geo=(41.5, 69.5), kim=5)  # joyi noma'lum yagona zakazga
         assert "41.5" in str(s.bot.edit_message_reply_markup.call_args) and ochgan()[-1] == g and not s.bot.send_location.called
         # Uchta zakaz, keyin lokatsiya: taxmin qilinmaydi, 2+1 da so'raladi
@@ -1583,12 +1583,12 @@ def test_qolda_yozilgan_zakaz_bitta_xabarda(s, monkeypatch):
         for javob in (dict(tushunarli=True, bekor=False, matn="Kafe1 7 kg"), dict(tushunarli=True, bekor=True, matn="")):
             await s.l.tahrir_sora(N(callback_query=q), s.c); savol = int(next(reversed(s.l.d["tahrir"])))
             s.ai.navbat = [javob]; w = ichki("7 kg", chat=N(id=GURUH), sender_chat=None, reply_to_message=N(message_id=savol)); await s.l.tahrirla(w, s.bot)
-        assert s.bot.edit_message_text.call_args.args[0] == "Kafe1 7 kg" and i in ochgan()
+        assert s.bot.edit_message_text.call_args.args[0].split("\n\n", 1)[1] == "Kafe1 7 kg" and i in ochgan()
         # Bekor qilingani 2+1 dan qaytadi
         tugma = s.bot.send_message.call_args.kwargs["reply_markup"].inline_keyboard[1][0].callback_data
         q = AsyncMock(); q.data, q.message, q.from_user = tugma, N(chat=N(id=-55), message_id=1, text="x"), N(id=5, first_name="Bunyod")
         await s.l.qaytar(N(callback_query=q), s.c)
-        assert guruh(s)[-1].args[1] == "Kafe1 7 kg" and "41.6" in str(guruh(s)[-1].kwargs["reply_markup"])
+        assert guruh(s)[-1].args[1].split("\n\n", 1)[1] == "Kafe1 7 kg" and "41.6" in str(guruh(s)[-1].kwargs["reply_markup"])
         # Joyi noma'lum zakazdan keyin bazadagi mijoz va uning lokatsiyasi: birinchisiga yopishmaydi
         s.bot.send_location.reset_mock(); s.l.d["tasdiq"] = {}
         await yoz("Nomsiz2 4 kg"); await yoz("Dots\n6 kg"); g = await yoz(geo=(41.1001, 69.1001)); await asyncio.sleep(.1)
@@ -1598,7 +1598,7 @@ def test_qolda_yozilgan_zakaz_bitta_xabarda(s, monkeypatch):
         assert s.bot.send_location.called and g not in ochgan()
         # Savol zakaz emas, davomi zakazga qo'shiladi
         await yoz("10 kg qachon chiqadi?"); await yoz("Bek 11 kg"); await yoz("Ertaga ertalab, orqa eshik"); await asyncio.sleep(.1)
-        assert guruh(s)[-1].args[1] == "Bek 11 kg\nErtaga ertalab, orqa eshik"
+        assert guruh(s)[-1].args[1].split("\n\n", 1)[1] == "Bek 11 kg\nErtaga ertalab, orqa eshik"
         # Mijoz o'zgartirsa, menejer yozgani ustidan yozilmaydi
         i = int(next(reversed(s.l.d["tasdiq"]))); s.l.d["tasdiq"][str(i)]["kalit"] = KALIT
         s.l.d["chatlar"][KALIT] = dict(tarix=[], zakaz=z(), zakaz_vaqt=L.hozir().isoformat(), guruh_msg=i, karta={"nomi": "Bek"}, chat_id=MIJOZ, conn="c", ism="Ali")
@@ -1668,7 +1668,7 @@ def test_tarmoq_filiallari_hamkor_forwardidan(s, monkeypatch):
         s.ai.navbat = [dict(holat="yangi_zakaz", javob="Xo'p", zakaz=z(mijoz="Hamkor")) for _ in range(2)]
         await s.l.xabar(fw(**rasm("ц1")), s.c); await s.l.xabar(fw(**rasm("Юнусабад")), s.c); await asyncio.sleep(.2)
         g = guruh(s)
-        assert len(g) == 2 and {x.args[1].split("\n")[2] for x in g} == {"Mijoz: Tarmoq-1", "Mijoz: Tarmoq-3"} and all(x.kwargs["message_thread_id"] == 8122 for x in g)
+        assert len(g) == 2 and {x.args[1].split("\n")[3] for x in g} == {"Mijoz: Tarmoq-1", "Mijoz: Tarmoq-3"} and all(x.kwargs["message_thread_id"] == 8122 for x in g)
         assert "69.1" in str([x for x in g if "Tarmoq-1" in x.args[1]][0].kwargs["reply_markup"]) and not mijoz(s) and KALIT not in s.l.d["chatlar"]
         assert "bitta filiali" in str(s.ai.sorov[0]) and "DIQQAT: bu odam hamkor" not in str(s.ai.sorov[0])
         # Shu filialning ikkinchi jadvali eskisini almashtiradi
@@ -1933,4 +1933,80 @@ def test_kechqurun_ertangi_sotuvchi_belgilanadi(s, monkeypatch):
         assert s.l.javobgar() == "6"
         rahbarli(s, monkeypatch, "2026-12-26T22:30:00+05:00")  # ertaga yakshanba: Fatxulla dam oladi
         assert s.l.javobgar() == "5"
+    yur(f)
+
+
+def test_chiqish_sanasi_va_kunlik_raqam(s, monkeypatch):
+    from datetime import datetime
+    import sana as S
+    hozir = datetime.fromisoformat("2026-12-28T11:00:00+05:00")  # dushanba
+    for matn, kun in (("Bek 5 kg", "29.12"), ("Bek 5 kg bugun", "28.12"), ("Bek 5 kg\nErtaga", "29.12"), ("Bek 10.800 dan 5 kg\n31.12 ga", "31.12"), ("Bek 5 kg 30-dekabr", "30.12"),
+                      ("Bek\nBuyurtma sanasi: 28.12\nYetkazib berish: 02.01\n5 kg", "02.01"), ("Bek 5 kg payshanba kuni", "31.12"), ("Bek 5 kg 30 sanaga", "30.12"), ("Bek 5 kg yandex", "28.12")):
+        assert S.matn_kuni(matn, hozir) == kun, matn
+    assert S.chiqish_qatori("02.01 11:00", hozir) == "🟣 CHIQISH SANASI: 02.01 (shanba) 11:00" and S.ajrat("oddiy matn") == {}
+    assert S.ajrat("🔴 CHIQISH SANASI: 28.12\nx")["entities"][0].length == 24
+
+    async def f():
+        rahbarli(s, monkeypatch, "2026-12-28T11:00:00+05:00"); s.l.d["raqamlar"] = {}
+        def ch(n, kun): return s.l.d["chatlar"].setdefault(f"c:{n}", dict(chat_id=n, conn="c", tarix=[], ism=f"K{n}", karta={}, zakaz_vaqt=f"2026-12-28T10:0{n}:00+05:00", zakaz=z(yetkazish=kun)))
+        for n, kun in ((1, "30.12"), (2, "30.12 09:00"), (3, "31.12"), (4, "30.12")):
+            await s.l._guruhga(f"c:{n}", ch(n, kun), s.bot, False)
+        assert [a.args[1].split("\n")[1][-2:] for a in guruh(s)] == ["№1", "№2", "№1", "№3"] and guruh(s)[0].kwargs["entities"][0].type == "blockquote"
+        # Kuni o'zgarsa yangi kundagi raqamni oladi, bo'shagani keyingi zakazga beriladi, qolganlari o'zgarmaydi
+        ch(2, "")["zakaz"]["yetkazish"] = "31.12"
+        await s.l._guruhga("c:2", ch(2, ""), s.bot, True)
+        assert s.bot.edit_message_text.call_args.args[0].startswith("🟢 CHIQISH SANASI: 31.12 (payshanba)\n📄 Yangi buyurtma №2\n")
+        await s.l._guruhga("c:5", ch(5, "30.12"), s.bot, False)
+        assert "№2" in guruh(s)[-1].args[1] and ch(4, "")["raqam"] == 3
+    yur(f)
+
+
+def test_bir_zakaz_ikki_marta_tashlanmaydi(s, monkeypatch):
+    import qolda as Q
+    monkeypatch.setattr(Q, "QOLDA_KUTISH", .02)
+    async def f():
+        qoy = rahbarli(s, monkeypatch, "2026-12-26T20:16:00+05:00"); monkeypatch.setattr(L, "hozir", lambda: s.l.hozir())
+        s.l.mavzu_id = 9; s.l.d["kartalar"] = {str(MIJOZ): {"nomi": "Sariq bola pizza", "faqat_zakaz": True, "narxsiz": True, "asl_nom": True}}
+        zz = lambda: z(yetkazish="28.12", izoh="", mahsulotlar=[dict(nomi="Tovuq", miqdor="300 kg"), dict(nomi="Donar", miqdor="50 kg")])
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=zz())]
+        await s.l.xabar(m("Tovuq 300 kg\nDonar 50 kg"), s.c); await asyncio.sleep(.1)
+        assert len(guruh(s)) == 1 and guruh(s)[0].args[1] == "🔴 CHIQISH SANASI: 28.12 (dushanba)\n📄 Yangi buyurtma №1\n\nMijoz: Sariq bola pizza\n\nTovuq 300 kg\nDonar 50 kg"
+        # 29 soatdan keyin suhbatdan yana o'qilsa ham, qo'lda yana tashlansa ham bitta qoladi
+        qoy("2026-12-28T01:01:00+05:00")
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=zz())]
+        await s.l.xabar(m("tashladingmi"), s.c); await asyncio.sleep(.1)
+        assert len(guruh(s)) == 1
+        async def qolda(matn, i):
+            x = N(text=matn, caption=None, message_id=i, from_user=N(id=EGA, is_bot=False, first_name="A"), chat=N(id=GURUH, type="supergroup"), is_topic_message=True, message_thread_id=9, reply_to_message=None, location=None)
+            await s.l.qolda(x, s.bot); await asyncio.sleep(.08)
+        await qolda("Tovuq 300 kg\nDonar 50 kg\nSariq bola pizza", 900)
+        assert len(guruh(s)) == 1 and s.bot.delete_message.call_args.args == (GURUH, 900) and "guruhda bor edi" in ichkida(s)[-1]
+        # Miqdori boshqa bo'lsa bu yangi zakaz, nomi oxirgi qatordan olinadi
+        s.ai.navbat = [dict(raqam=0, aniq=False, toliq=False, farq="")]
+        await qolda("Tovuq 200 kg\nDonar 50 kg\nSariq bola pizza", 901)
+        assert len(guruh(s)) == 2 and s.l.qolda_nomi("Tovuq 200 kg\nSariq bola pizza") == "Sariq bola pizza"
+    yur(f)
+
+
+def test_xodimga_ovozli_javob(s, monkeypatch):
+    import xodim as X
+    monkeypatch.setattr(X, "XODIM_KUTISH", .02)
+    async def f():
+        rahbarli(s, monkeypatch); s.bot.get_chat_member.return_value = N(status="member")
+        s.l.eleven, s.l.ovozlar, s.l.ayt = "k", [("Fatxulla", "F"), ("Bunyod", "B")], AsyncMock(return_value=b"ogg")
+        s.l.ovoz = AsyncMock(return_value="(ovozli xabar) Bunyod Giroga narx qo'y")
+        await s.l.xabar(m("salom"), s.c); await asyncio.sleep(.05)
+        assert not s.ai.sorov and KALIT not in s.l.d["chatlar"]  # yoqilmaguncha xodimga javob yo'q
+        s.l.d["xodimga_javob"] = True
+        s.ai.navbat = [dict(kerak=True, kimga="5", mazmun="Giroga narx qo'yilsin", javob="Assalomu alaykum, Ali! Xabaringizni hozir Bunyodga yetkazaman.")]
+        await s.l.xabar(m(None, voice=N(file_id="V", file_size=1)), s.c); await asyncio.sleep(.08)
+        assert "id=5" in ichkida(s)[-1] and "📨 Ali: Giroga narx qo'yilsin" in ichkida(s)[-1]
+        a, b = s.bot.send_voice.call_args_list
+        assert a.args[:2] == (-8, "V") and b.args[0] == MIJOZ and "Bunyodga yetkazaman" in b.kwargs["caption"] and s.l.ayt.call_args.args[1] == "F"
+        assert KALIT not in s.l.d["chatlar"] and "Salom: kerak" in str(s.ai.sorov[-1])
+        # Rahmatga javob yo'q; odam o'zi yozayotgan bo'lsa bot jim
+        s.ai.navbat = [dict(kerak=False, kimga="", mazmun="", javob="")]; n = len(ichkida(s))
+        await s.l.xabar(m("rahmat"), s.c); await asyncio.sleep(.05)
+        await s.l.xabar(m("ha hozir", kim=EGA), s.c); await s.l.xabar(m("yaxshi, qachon"), s.c); await asyncio.sleep(.05)
+        assert len(ichkida(s)) == n and s.bot.send_voice.call_count == 2 and len(s.ai.sorov) == 2
     yur(f)

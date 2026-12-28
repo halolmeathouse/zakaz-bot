@@ -117,7 +117,7 @@ class Rahbar:
             q = [f"✅ {self.belgi(uid)}, keldingiz: {vaqt}" + (f" ({davomiylik(kech)} kech)" if kech > KECH_CHEGARA else "")]
             ochiq = self.ochiqlari(uid)
             if ochiq:
-                q.append(f"📌 Ochiq topshiriqlaringiz: {len(ochiq)} ta\n" + "\n".join(f"• {html.escape(self.qisqa_ish(t))}" for t in ochiq[-5:]))
+                q.append(f"📌 Ochiq topshiriqlaringiz: {len(ochiq)} ta\n" + "\n".join(f"• {html.escape(self.qisqa_ish(t))}" for t in ochiq[-3:]) + (f"\n…yana {len(ochiq) - 3} ta: /topshiriqlar" if len(ochiq) > 3 else ""))
             q.append("🎯 Bugungi rejangiz qanday? Shu xabarga javob bering")
         else:
             return False
@@ -127,7 +127,7 @@ class Rahbar:
 
     @staticmethod
     def qisqa_ish(t):
-        return textwrap.shorten(t["ish"], 110, placeholder="…")
+        return textwrap.shorten(t["ish"], 60, placeholder="…")
 
     @staticmethod
     def ish_daqiqa(x):

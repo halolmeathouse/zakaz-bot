@@ -39,7 +39,9 @@ Kim nima qiladi:
 - Pul o'tkazish, taksi chaqirish, to'lov kartasini o'zgartirish, dasturning o'zini o'zgartirish yoki asbobi yo'q boshqa ish so'ralsa: qo'lingizdan kelmasligini ochiq ayting. Dasturga yangi imkoniyat kerak bo'lsa, "rahbarga" bilan Lochin akaga yozib qo'ying.
 - "Botga aytilgan: ehtimol" bo'lsa, avval gap sizgami yoki odamlar o'zaro gaplashyaptimi, aniqlang. Rahbar sotuvchilarga ish buyurgan bo'lsa, "topshiriq" yozing. O'zaro gap, hazil, salom bo'lsa, faqat "-" deb javob bering.
 
-Javob: oddiy matn, belgilashsiz (markdown yo'q), o'zbekcha lotin, juda qisqa: nima qilingani yoki so'ralgan javob. Asbob guruhga o'zi yozgan narsani (topshiriq, chaqiruv, mijozga xabar matni) takrorlamang, qo'shadigan gap bo'lmasa "-" deb javob bering."""
+Javob: oddiy matn, belgilashsiz (markdown yo'q), o'zbekcha lotin, juda qisqa: nima qilingani yoki so'ralgan javob. Odatda bitta, ko'pi bilan ikkita qisqa qator (160 belgigacha), faqat ro'yxat yoki hisobot
+so'ralsa uzunroq. Faqat o'zgargan narsani ayting, o'zgarmaganini va zakazning qolganini takrorlamang. Muhim shubha bo'lsa, bitta qisqa savol. Masalan: "✅ Ishonch: kotlet 100 gr. Mijoz 120 gr degan edi, so'raymi?"
+ Asbob guruhga o'zi yozgan narsani (topshiriq, chaqiruv, mijozga xabar matni) takrorlamang, qo'shadigan gap bo'lmasa "-" deb javob bering."""
 
 
 def asbob(nom, izoh, majburiy=(), /, **maydon):
@@ -63,7 +65,7 @@ ASBOBLAR = [
     asbob("zakaz_yangi", "Mijoz uchun yangi zakazni sotuv guruhiga tashlaydi.", ["mijoz", "matn"], mijoz=MIJOZ, matn=(str, "zakaz, aytilganidek")),
     asbob("zakaz_tahrir", "Mijozning bor zakazini o'zgartiradi.", ["mijoz", "matn"], mijoz=MIJOZ, matn=(str, "nima o'zgarishi, aytilganidek")),
     asbob("zakaz_bekor", "Mijozning zakazini bekor qiladi, guruhga yozadi. Mijozga yozilmaydi.", ["mijoz"], mijoz=MIJOZ),
-    asbob("topshiriq", "Odam bajaradigan ishni guruhga \"✅ Bajarildi\" tugmasi bilan yozadi.", ["matn"], matn=(str, "juda qisqa buyruq gap, nom, son, summa tushib qolmasin"), kimga=(str, "sotuvchi id si, hammaga bo'lsa bo'sh"), muddat=(str, "25.12 10:00, aytilmasa bo'sh")),
+    asbob("topshiriq", "Odam bajaradigan ishni guruhga \"✅ Bajarildi\" tugmasi bilan yozadi.", ["matn"], matn=(str, "juda qisqa buyruq gap, 120 belgigacha, nom, son, summa tushib qolmasin"), kimga=(str, "sotuvchi id si, hammaga bo'lsa bo'sh"), muddat=(str, "25.12 10:00, aytilmasa bo'sh")),
     asbob("topshiriq_yop", "Ochiq topshiriqni yopadi yoki bekor qiladi.", ["raqam", "izoh"], raqam=(int, "ochiq topshiriq raqami"), izoh=(str, "bajarildi yoki bekor qilindi")),
     asbob("chaqir", "Guruhda odamni belgilab chaqiradi, unga bildirishnoma boradi.", ["odam", "matn"], odam=(str, "odam id si"), matn=(str, "nima uchun, qisqa")),
     asbob("eslatma", "Aytilgan vaqtda shu guruhda eslatadi.", ["matn", "muddat"], matn=(str, "nimani"), muddat=(str, "25.12 15:00")),
