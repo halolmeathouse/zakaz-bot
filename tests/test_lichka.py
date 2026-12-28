@@ -2140,3 +2140,34 @@ def test_2_1_da_kelgan_chek_buxgalteriyaga_tushadi(s):
         await yoz(None, document=pdf(3)); await yoz("buni ham tashla", dict(raqam=1, kimdan="Bek"))
         assert s.bot.send_document.call_args.args == (-7, "F3")
     yur(f)
+
+
+def test_umumiy_akkauntdan_kim_yozgani(s, monkeypatch):
+    async def f():
+        rahbarli(s, monkeypatch, "2026-12-28T15:40:00+05:00")  # 77: Meat House akkaunti
+        async def bos(data, uid, tugmalar=None):
+            q = AsyncMock(); q.data, q.from_user = data, N(id=uid, first_name="HALOL")
+            q.message = N(chat=N(id=-8), message_id=1, reply_markup=tugmalar)
+            await s.l.topshiriq_bajarildi(N(callback_query=q), s.c); return q
+        def ish(kimga=""): s.l.d["topshiriqlar"]["-8:1"] = dict(ish="Giro", html="📌 Giro", kimga=kimga, masul="5", muddat="", vaqt="2026-12-28T08:00:00+05:00")
+        ish()
+        q = await bos("ltop", 77)
+        t = q.edit_message_reply_markup.call_args.args[0].inline_keyboard[0]
+        assert [(b.text, b.callback_data) for b in t] == [("✅ Bunyod bajardi", "ltop:5"), ("✅ Fatxulla bajardi", "ltop:6")] and "-8:1" in s.l.d["topshiriqlar"]
+        q = await bos("ltop:6", 77)
+        assert "✅ Fatxulla (Meat House akkauntidan), " in q.edit_message_text.call_args.args[0] and "-8:1" not in s.l.d["topshiriqlar"]
+        ish("5"); q = await bos("ltop:6", 77)
+        assert "Bunyodning topshirig'i" in q.answer.call_args.args[0] and "-8:1" in s.l.d["topshiriqlar"]
+        ish(); q = await bos("ltop:5", 6)  # o'z akkauntidan bosgan: tugmadagi ism emas, akkaunt egasi
+        assert "✅ HALOL, " in q.edit_message_text.call_args.args[0]
+        # Matnli buyruq
+        x = ichki("Donarbek Giro bo'ldi", kim=77); ish()
+        assert "Undan Bunyod yoki Fatxulla yozadi" in s.l.holat_matni(x, "x", "", True)
+        assert "Bunyod yoki Fatxulla?" in await s.l.asbob_ishlat("topshiriq_yop", dict(raqam=1, izoh="bajarildi"), x, s.bot) and "-8:1" in s.l.d["topshiriqlar"]
+        assert await s.l.asbob_ishlat("topshiriq_yop", dict(raqam=1, izoh="bajarildi", kim="6"), x, s.bot) == "Yopildi"
+        assert "(Fatxulla (Meat House akkauntidan))" in s.bot.edit_message_text.call_args.kwargs["text"]
+        await s.l.asbob_ishlat("reja_yoz", dict(tur="kunlik reja", matn="3 mijoz", kim="5"), x, s.bot)
+        assert "Bunyod, kunlik reja: 3 mijoz" in s.l.rejalar_matni() and s.l.buyuradimi(77) and not s.l.buyuradimi(78)
+        rahbarli(s, monkeypatch, "2026-12-28T09:05:00+05:00")
+        assert await s.l.davomat_video(ichki(None, 77, "HALOL", video_note=N(file_size=1)), s.c) and "o'z akkauntingizdan" in ichkida(s)[-1]
+    yur(f)

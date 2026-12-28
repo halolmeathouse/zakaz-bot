@@ -98,6 +98,10 @@ class Rahbar(Video):
             return False
         bot = c.bot
         uid = str(m.from_user.id) if m.from_user else ""
+        if m.from_user and self.umumiymi(m.from_user.id) and not getattr(m, "forward_origin", None) and (self.hozir().hour < 11 or self.hozir().hour >= 17):
+            self.ichki_yoz(m.message_id, "Meat House akkaunti", "[video xabar]", m.from_user.id)
+            await self.rahbar_yoz(bot, "🎥 Bu video Meat House akkauntidan keldi, kimniki ekani bilinmaydi. Kelish va ketish videosini o'z akkauntingizdan tashlang")
+            return True
         if uid not in self.jadval or getattr(m, "forward_origin", None):
             return False
         hozir = self.hozir()
@@ -272,8 +276,8 @@ class Rahbar(Video):
             matn = re.sub(r"&lt;&lt;(\d+)&gt;&gt;", lambda x: self.belgi(x[1]) if x[1] in self.sotuvchilar else "", html.escape(matn[:1500]))
             await self.rahbar_yoz(bot, "💼 " + matn)
 
-    def reja_saqla(self, m, tur, matn):
-        self.d["rejalar"] = (self.d["rejalar"] + [{"vaqt": self.hozir().isoformat(), "uid": m.from_user.id, "kim": m.from_user.first_name, "tur": tur, "matn": matn[:1000]}])[-200:]
+    def reja_saqla(self, m, tur, matn, uid=""):
+        self.d["rejalar"] = (self.d["rejalar"] + [{"vaqt": self.hozir().isoformat(), "uid": int(uid or m.from_user.id), "kim": self.sotuvchilar.get(uid) or m.from_user.first_name, "tur": tur, "matn": matn[:1000]}])[-200:]
         self.saqla()
 
     def rejalar_matni(self):
@@ -296,7 +300,7 @@ class Rahbar(Video):
         if nom == "reja_yoz":
             if x["tur"] not in ("kunlik reja", "haftalik reja", "oylik reja", "kun hisoboti"):
                 return "tur noto'g'ri"
-            self.reja_saqla(m, x["tur"], x["matn"])
+            self.reja_saqla(m, x["tur"], x["matn"], x.get("kim", "") if self.umumiymi(m.from_user.id) else "")
             return "Yozib qo'yildi"
         if m.from_user.id != self.admin_id:
             return "Buni faqat Lochin aka o'zgartiradi"

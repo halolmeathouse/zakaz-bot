@@ -22,7 +22,7 @@ from rahbar import Rahbar
 from sana import Sana, ajrat, bosh_qatorlar, sanasi
 from xodim import Xodim
 from yandex import Yandex
-from yordamchi import QOIDA as RAHBAR_QOIDA, Yordamchi
+from yordamchi import UMUMIY, QOIDA as RAHBAR_QOIDA, Yordamchi
 
 log = logging.getLogger("lichka")
 TZ = ZoneInfo("Asia/Tashkent")
@@ -1723,7 +1723,7 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar, Yandex, Sana, Xodim):
         if joy:
             matn = f"Lokatsiya: https://maps.google.com/?q={joy.latitude},{joy.longitude}"
         rasmli = bool(m.photo or m.document)
-        self.ichki_yoz(m.message_id, m.from_user.first_name, matn or "[rasm yoki fayl]", m.from_user.id)
+        self.ichki_yoz(m.message_id, UMUMIY if self.umumiymi(m.from_user.id) else m.from_user.first_name, matn or "[rasm yoki fayl]", m.from_user.id)
         if rasmli and self.buyuradimi(m.from_user.id):  # fayl oldin, "buni buxgalteriyaga tashla" degan gap keyin kelishi mumkin
             self.ichki_fayl = [x for x in self.ichki_fayl if self.hozir() - x[0] < timedelta(minutes=10)][-7:] + [(self.hozir(), m.from_user.id, m)]
         if not buyuradi or not (matn or rasmli) or await self.ichki_joy(m, c.bot):
@@ -1765,7 +1765,11 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar, Yandex, Sana, Xodim):
         return KARTA_RAQAMI.sub("[karta raqami]", matn)
 
     def buyuradimi(self, uid):
-        return uid == self.admin_id or str(uid) in self.sotuvchilar
+        return uid == self.admin_id or str(uid) in self.sotuvchilar or self.umumiymi(uid)
+
+    def umumiymi(self, uid):
+        """Meat House akkaunti: undan sotuvchilarning har biri yozadi, kimligi alohida aniqlanadi."""
+        return bool(uid and uid == getattr(self, "nusxa_id", 0))
 
     def buyruq_mijozlari(self, matn, asosiy=None, faqat_nom=False):
         """Buyruqda tilga olingan mijozlar va so'nggi ikki kunda zakaz berganlar, eng mosi oldinda."""
@@ -1892,12 +1896,21 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar, Yandex, Sana, Xodim):
         x = self.d["topshiriqlar"].get(kalit)
         if not x:
             return await q.answer("Bu topshiriq yopilgan")
-        if x["kimga"] and q.from_user.id not in (int(x["kimga"]), self.admin_id) and (not self.jadval or x["kimga"] in self.ishdagilar()):
+        uid, ism = q.from_user.id, q.from_user.first_name
+        if self.umumiymi(uid):
+            tanlov = q.data.partition(":")[2]
+            if tanlov not in self.sotuvchilar:  # bitta akkauntda bir necha kishi: kim bajarganini o'zi tanlaydi
+                await q.answer("Kim bajardi? Ismingizni bosing")
+                qolgani = list(q.message.reply_markup.inline_keyboard[1:]) if q.message.reply_markup else []
+                return await q.edit_message_reply_markup(InlineKeyboardMarkup(
+                    [[InlineKeyboardButton(f"✅ {n} bajardi", callback_data=f"ltop:{i}") for i, n in self.sotuvchilar.items()], *qolgani]))
+            uid, ism = int(tanlov), f"{self.sotuvchilar[tanlov]} ({UMUMIY}dan)"
+        if x["kimga"] and uid not in (int(x["kimga"]), self.admin_id) and (not self.jadval or x["kimga"] in self.ishdagilar()):
             return await q.answer(f"Bu {self.sotuvchilar.get(x['kimga'], 'boshqa sotuvchi')}ning topshirig'i", show_alert=True)
         del self.d["topshiriqlar"][kalit]
         self.saqla()
         await q.answer("Zo'r!")
-        await (q.edit_message_caption if x.get("rasmli") else q.edit_message_text)(f"{x['html']}\n✅ {html.escape(q.from_user.first_name)}, {hozir():%d.%m %H:%M}", parse_mode="HTML")
+        await (q.edit_message_caption if x.get("rasmli") else q.edit_message_text)(f"{x['html']}\n✅ {html.escape(ism)}, {hozir():%d.%m %H:%M}", parse_mode="HTML")
 
     async def topshiriqlar(self, u, c):
         """/topshiriqlar: bajarilmagan ishlar ro'yxati."""
@@ -2805,7 +2818,7 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar, Yandex, Sana, Xodim):
         app.add_handler(CallbackQueryHandler(self.tahrir_sora, pattern="^lq$"))
         app.add_handler(CallbackQueryHandler(self.ruxsat, pattern="^lega:"))
         app.add_handler(CallbackQueryHandler(self.chek_tushdi, pattern="^lchek$"))
-        app.add_handler(CallbackQueryHandler(self.topshiriq_bajarildi, pattern="^ltop$"))
+        app.add_handler(CallbackQueryHandler(self.topshiriq_bajarildi, pattern="^ltop(:|$)"))
         app.add_handler(CallbackQueryHandler(self.qolda_geo_tanla, pattern="^lgeo:"))
         app.add_handler(CallbackQueryHandler(self.ichki_joy_tanla, pattern="^ljoy:"))
         app.add_handler(CallbackQueryHandler(self.qaytar, pattern="^lqay:"))

@@ -44,6 +44,10 @@ so'ralsa uzunroq. Faqat o'zgargan narsani ayting, o'zgarmaganini va zakazning qo
  Asbob guruhga o'zi yozgan narsani (topshiriq, chaqiruv, mijozga xabar matni) takrorlamang, qo'shadigan gap bo'lmasa "-" deb javob bering."""
 
 
+UMUMIY = "Meat House akkaunti"
+KIM = (str, "bajargan yoki aytgan sotuvchi id si: faqat buyruq Meat House akkauntidan kelganda, gapdan aniq bilinsa")
+
+
 def asbob(nom, izoh, majburiy=(), /, **maydon):
     tur = {str: {"type": "string"}, int: {"type": "integer"}, bool: {"type": "boolean"}, list: {"type": "array", "items": {"type": "string"}}}
     return {"name": nom, "description": izoh, "input_schema": {
@@ -71,7 +75,7 @@ ASBOBLAR = [
           ["raqam", "kimdan"], raqam=(int, "biriktirilgan faylning tartib raqami, 1 dan"), kimdan=(str, "mijoz id si, topilmasa kafe yoki odam nomi. Noma'lum bo'lsa avval so'rang"),
           summa=(int, "chekdagi so'm"), sana=(str, "chekdagi vaqt, 24.12 14:30")),
     asbob("topshiriq", "Odam bajaradigan ishni guruhga \"✅ Bajarildi\" tugmasi bilan yozadi.", ["matn"], matn=(str, "juda qisqa buyruq gap, 120 belgigacha, nom, son, summa tushib qolmasin"), kimga=(str, "sotuvchi id si, hammaga bo'lsa bo'sh"), muddat=(str, "25.12 10:00, aytilmasa bo'sh")),
-    asbob("topshiriq_yop", "Ochiq topshiriqni yopadi yoki bekor qiladi.", ["raqam", "izoh"], raqam=(int, "ochiq topshiriq raqami"), izoh=(str, "bajarildi yoki bekor qilindi")),
+    asbob("topshiriq_yop", "Ochiq topshiriqni yopadi yoki bekor qiladi.", ["raqam", "izoh"], raqam=(int, "ochiq topshiriq raqami"), izoh=(str, "bajarildi yoki bekor qilindi"), kim=KIM),
     asbob("chaqir", "Guruhda odamni belgilab chaqiradi, unga bildirishnoma boradi.", ["odam", "matn"], odam=(str, "odam id si"), matn=(str, "nima uchun, qisqa")),
     asbob("eslatma", "Aytilgan vaqtda shu guruhda eslatadi.", ["matn", "muddat"], matn=(str, "nimani"), muddat=(str, "25.12 15:00")),
     asbob("eslatma_ochir", "Kutayotgan eslatmani o'chiradi.", ["raqam"], raqam=(int, "ro'yxatdagi raqami")),
@@ -84,7 +88,7 @@ ASBOBLAR = [
     asbob("guruhga_yoz", "Sotuv guruhining bo'limiga xabar yozadi (zakazdan boshqa).", ["bolim", "matn"], bolim=(str, "muammolar yoki buyurtmalar"), matn=(str, "xabar")),
     asbob("xabarimni_ochir", "Botning shu guruhdagi o'z xabarini o'chiradi. Boshqalarning xabarini o'chirib bo'lmaydi.", ["raqam"], raqam=(int, "xabar raqami (#)")),
     asbob("davomat", "Sotuvchilarning kelish, ketish vaqti, ishlagan soati va kechikishi jadvali.", ["dan", "kunlar"], dan=(str, "birinchi kun, 2026-12-21"), kunlar=(int, "necha kun, 1-31")),
-    asbob("reja_yoz", "Sotuvchi aytgan reja yoki kun hisobotini yozib qo'yadi.", ["tur", "matn"], tur=(str, "kunlik reja, haftalik reja, oylik reja yoki kun hisoboti"), matn=(str, "qisqa, raqamlari bilan")),
+    asbob("reja_yoz", "Sotuvchi aytgan reja yoki kun hisobotini yozib qo'yadi.", ["tur", "matn"], tur=(str, "kunlik reja, haftalik reja, oylik reja yoki kun hisoboti"), matn=(str, "qisqa, raqamlari bilan"), kim=KIM),
     asbob("dam_kuni", "Bir kunni dam kuni qiladi yoki bekor qiladi (bayram, ruxsat). Faqat Lochin aka aytsa.", ["kun", "odam", "dam"], kun=(str, "2026-12-31"), odam=(str, "sotuvchi id si yoki hamma"), dam=(bool, "true: dam oladi")),
     asbob("davomat_tuzat", "Kelgan yoki ketgan vaqtni tuzatadi. Faqat Lochin aka aytsa.", ["kun", "odam"], kun=(str, "2026-12-27"), odam=(str, "sotuvchi id si"), keldi=(str, "09:05"), ketdi=(str, "18:10")),
     asbob("rahbarga", "Bot qila olmaydigan ish yoki dasturga kerakli o'zgarishni Lochin akaning shaxsiy chatiga yozib qo'yadi.", ["matn"], matn=(str, "nima kerak")),
@@ -109,7 +113,10 @@ class Yordamchi:
     def holat_matni(self, m, matn, eski, aniq):
         asosiy = self.d["topshiriqlar"].get(f"{m.chat.id}:{m.reply_to_message.message_id}", {}).get("mijoz") if eski else None
         royxat = lambda q: "\n".join(q) or "yoq"
-        return (f"Hozir: {self.hozir():%Y-%m-%d %H:%M}\nBuyurayotgan odam: {m.from_user.first_name} ({m.from_user.id})\n"
+        odam = (f"{UMUMIY}. Undan {' yoki '.join(self.sotuvchilar.values())} yozadi. Kimligini faqat o'zi aytgan ismdan yoki shu akkauntning oxirgi 10 daqiqadagi gapidan biling, taxmin qilmang. "
+                "Topshiriq bajarilgani, reja yoki hisobot aytilsa-yu kimligi bilinmasa, avval \"Kim yozyapti?\" deb ismlarini aytib so'rang. Boshqa buyruqni so'ramasdan bajaring"
+                if self.umumiymi(m.from_user.id) else f"{m.from_user.first_name} ({m.from_user.id})")
+        return (f"Hozir: {self.hozir():%Y-%m-%d %H:%M}\nBuyurayotgan odam: {odam}\n"
                 f"Odamlar (id: ism): {self.admin_id}: Lochin aka (rahbar), " + ", ".join(f"{k}: {v} (sotuvchi)" for k, v in self.sotuvchilar.items())
                 + "\n\nEhtimoliy mijozlar, qolganini mijoz_qidir bilan toping:\n" + royxat(f"[{k}] {self.mijoz_qatori(k)}" for k in self.buyruq_mijozlari(matn + " " + eski, asosiy)[:12])
                 + "\n\nOchiq topshiriqlar:\n" + royxat(f"{k.split(':')[1]}. {x['ish']}" for k, x in list(self.d["topshiriqlar"].items())[-25:] if k.startswith(f"{self.topshiriq_id}:"))
@@ -171,6 +178,10 @@ class Yordamchi:
 
     async def asbob_ishlat(self, nom, x, m, bot):
         chatlar, kim = self.d["chatlar"], m.from_user.first_name
+        if self.umumiymi(m.from_user.id):
+            kim = f"{self.sotuvchilar[x['kim']]} ({UMUMIY}dan)" if x.get("kim") in self.sotuvchilar else UMUMIY
+            if nom in ("topshiriq_yop", "reja_yoz") and kim == UMUMIY:
+                return f"Bajarilmadi: Meat House akkauntidan kim yozayotgani noma'lum. So'rang: {' yoki '.join(self.sotuvchilar.values())}?"
         ish = lambda **k: self.bajar({"tur": nom, "matn": "", "kimga": "", "muddat": "", **k}, x.get("mijoz"), m, bot)
         faqat_karta = nom == "karta" and (x["mijoz"].startswith("nom:") and len(self.sodda(x["mijoz"][4:])) > 2
                                           or x["mijoz"].startswith("karta:") and x["mijoz"][6:] in self.d.get("kartalar", {}))
