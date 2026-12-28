@@ -223,6 +223,8 @@ class Yordamchi:
             return await self.qolda_tahrir({"msg": x["raqam"]}, x["matn"], bot, m.from_user) or "Zakaz joyida tuzatildi"
         if nom == "chek_tashla":
             asl = self.ichki_asl[x["raqam"] - 1] if 0 < x["raqam"] <= len(self.ichki_asl) else None
+            if len(x["kimdan"].strip()) < 2:
+                return "Chek kimdan ekani noma'lum, avval so'rang"
             if not asl:
                 return "Bu raqamda fayl yo'q. Chekni shu guruhga tashlab yoki unga javob qilib yozishsin"
             ch, vaqt = chatlar.get(x["kimdan"]) or {"ism": x["kimdan"][:60], "chat_id": 0, "guruh": True, "karta": {"nomi": x["kimdan"][:60]}}, x.get("sana", "").strip()
@@ -230,6 +232,8 @@ class Yordamchi:
             if asl["uid"] in self.d["korilgan_chek"] or vaqt and x.get("summa") and any(f"💰 {summa} so'm · {vaqt}" in y["matn"] for y in self.d["cheklar"].values()):
                 return "Bu chek cheklar bo'limida allaqachon bor, qayta tashlanmadi"
             bor = await self.chek_tashla(x["kimdan"] if x["kimdan"] in chatlar else "", ch, {"summa": x.get("summa") or 0, "sana": vaqt, "izoh": ""}, asl, bot)
+            if bor:
+                self.ichki_fayl = []  # tashlanmagan fayl 10 daqiqa turadi: gap keyinroq kelishi mumkin
             return "Chek buxgalteriyaning cheklar bo'limiga tashlandi" if bor else "Telegram qabul qilmadi, chek tashlanmadi"
         if nom == "topshiriq":
             kimga = x.get("kimga", "")

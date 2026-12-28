@@ -2133,6 +2133,10 @@ def test_2_1_da_kelgan_chek_buxgalteriyaga_tushadi(s):
         # O'sha chekning boshqa nusxasi ikkinchi marta tushmaydi
         q = await yoz(None, dict(raqam=1, kimdan="Oybek aka", summa=7000000, sana="28.12 12:32"), caption="Donarbek chek", document=pdf(2))
         assert s.bot.send_document.call_count == 1 and "allaqachon bor" in q[1]
-        q = await yoz("Donarbek chekni tashla", dict(raqam=1, kimdan="x"))
-        assert "fayl yo'q" in q[1]
+        s.l.ichki_fayl = []
+        q = await yoz("Donarbek chekni tashla", dict(raqam=1, kimdan="Bek"), dict(raqam=1, kimdan=" "))
+        assert "fayl yo'q" in q[1] and "kimdan ekani noma'lum" in q[2]
+        # Suhbat paytida izohsiz tashlangan faylga keyingi gap tegishli
+        await yoz(None, document=pdf(3)); await yoz("buni ham tashla", dict(raqam=1, kimdan="Bek"))
+        assert s.bot.send_document.call_args.args == (-7, "F3")
     yur(f)

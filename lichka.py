@@ -1752,7 +1752,6 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar, Yandex, Sana, Xodim):
                     await self.rasm_ol("2+1", x)
                 self.ichki_asl = self.asl_fayl.pop("2+1", [])
                 y = await self.yordam(m, matn, eski, self.rasm.pop("2+1", []), aniq, c.bot)
-                self.ichki_fayl = [x for x in self.ichki_fayl if x[2] not in fayllar] if self.ichki_asl else self.ichki_fayl
         if y:
             j = await m.reply_text(y[:4000])
             self.ichki_yoz(j.message_id, "bot", y, m.from_user.id)
