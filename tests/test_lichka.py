@@ -1533,7 +1533,7 @@ def test_2_1_guruhida_ovoz_va_rasm(s):
             p.get_file.return_value.download_as_bytearray.return_value = bytearray(b); return [p]
         sorov = agent(s, "Ko'rdim")
         await s.l.ichki_guruh(ichki(None, caption="Donarbek bu nima", photo=rasm(b"x"), reply_to_message=ichki(None, photo=rasm(b"y"))), s.c)
-        assert [b["type"] for b in sorov[0]["messages"][0]["content"]] == ["image", "image", "text"] and not s.l.rasm
+        assert [b["type"] for b in sorov[0]["messages"][0]["content"]] == ["text", "image", "text", "image", "text"] and not s.l.rasm
     yur(f)
 
 
@@ -2066,4 +2066,39 @@ def test_qayta_yoqilganda_chek_yoqolmaydi(s):
         await s.l.xabar(m(None, photo=[rasm("b")]), s.c); await asyncio.sleep(.1)
         assert [a.args[1] for a in s.bot.send_photo.call_args_list] == ["Fa", "Fb"] and s.l.d["chatlar"][KALIT]["kutgan_rasm"] == []
         assert not s.l.rasm and "Fa" in str(s.bot.get_file.call_args_list)
+    yur(f)
+
+
+def test_chek_har_xil_faylda(s):
+    import io, zipfile
+    from base64 import b64decode
+    from fayl import bloklar, fayl_url
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w") as zf:
+        zf.writestr("word/document.xml", "<w:p><w:t>To'lov</w:t></w:p><w:p><w:t>2 500 000 so&apos;m</w:t></w:p>")
+    docx = b.getvalue()
+    ich = lambda u: b64decode(u.split("base64,")[1]).decode()
+    assert fayl_url(b"%PDF-1.7", "application/octet-stream", "chek").startswith("data:application/pdf")  # turi noto'g'ri yozilgan PDF
+    assert fayl_url(b"\xff\xd8\xffx", "application/octet-stream", "a.bin").startswith("data:image/jpeg")
+    assert "To'lov\n2 500 000 so'm" in ich(fayl_url(docx, "x", "chek.docx"))
+    assert "Summa: 5000" in ich(fayl_url(b"<html><style>a{}</style><b>Summa:</b> 5000</html>", "text/html", "chek.html"))
+    for x in (b"\x00\x01heic", b"PKbuzuq", b""):
+        assert "Fayl nomi: chek.heic\nIchini o'qib bo'lmadi" in ich(fayl_url(x, "image/heic", "chek.heic"))
+
+    async def f():
+        s.l.xarajat_id, s.l.xarajat_mavzu = -7, 2
+        sorov = []
+        async def sora(qoida, savol, sxema, rasmlar=()):
+            sorov.append(bloklar(rasmlar))
+            return dict(holat="zakaz_emas", javob="Rahmat", mazmun="", mijoz_gapi="", muammo_turi=[], ovozli_javob="", filiallar=[], zakaz=z(mahsulotlar=[]),
+                        cheklar=[dict(raqam=i, summa=i, sana="", izoh="") for i in range(1, 5)])
+        s.l.sora, s.l.claude = sora, N()
+        s.bot.send_document.side_effect = [N(message_id=i) for i in range(500, 510)]
+        for i, (nom, tur, ichi, hajm) in enumerate((("a.pdf", "application/pdf", b"%PDF", 9), ("b", None, b"%PDF", 9), ("c.docx", "x", docx, 9), ("katta.zip", "x", b"", 10**9))):
+            d = AsyncMock(file_id=f"F{i}", file_unique_id=f"u{i}", file_size=hajm, mime_type=tur, file_name=nom)
+            d.get_file.return_value.download_as_bytearray.return_value = bytearray(ichi)
+            await s.l.xabar(m(None, document=d), s.c)
+        await asyncio.sleep(.1)
+        assert [a.args[:2] for a in s.bot.send_document.call_args_list] == [(-7, f"F{i}") for i in range(4)]
+        assert [x["type"] for x in sorov[-1]] == ["text", "document", "text", "document", "text", "text", "text", "text"] and "katta.zip" in str(sorov[-1])
     yur(f)

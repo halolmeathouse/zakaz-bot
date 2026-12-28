@@ -16,6 +16,7 @@ from telegram.error import BadRequest, TelegramError
 from telegram.ext import ApplicationHandlerStop, CallbackQueryHandler, CommandHandler, MessageHandler, TypeHandler, filters
 
 from hisobot import Hisobot
+from fayl import bloklar, fayl_url
 from qolda import Qolda
 from rahbar import Rahbar
 from sana import Sana, ajrat, bosh_qatorlar, sanasi
@@ -250,8 +251,9 @@ Uslub: tajribali, zukko va samimiy sotuv menejeridek. Bu uslub pastdagi qoidalar
 - Chek kelsa: rahmat ayting, chek buxgalteriyaga yuborilganini yozing. Pul tushdi deb tasdiqlamang. "To'ladim" desa-yu chek bo'lmasa: yangi mijozdan chekni so'rang, doimiy mijozda holat "savol".
 - Qarz summasini aytmang va hisoblamang, uni menejer aytadi.
 
-cheklar: mijozning yangi rasm yoki PDF fayllari ichidagi to'lov cheklari (Click, Payme, bank ilovasi, to'lov topshiriqnomasi). Bo'lmasa bo'sh ro'yxat.
-  raqam: shu so'rovga biriktirilgan rasm/PDF tartib raqami, 1 dan boshlab. summa: chekdagi so'm, ko'rinmasa 0. sana: "24.12 14:30", ko'rinmasa bo'sh.
+cheklar: mijozning yangi rasm, PDF, Word, Excel yoki boshqa fayllari ichidagi to'lov cheklari (Click, Payme, bank ilovasi, to'lov topshiriqnomasi). Bo'lmasa bo'sh ro'yxat.
+  raqam: shu so'rovga biriktirilgan faylning tartib raqami, 1 dan boshlab. summa: chekdagi so'm, ko'rinmasa 0. sana: "24.12 14:30", ko'rinmasa bo'sh.
+  Faylning ichini o'qib bo'lmasa, lekin nomi yoki suhbatdan to'lov cheki ekani bilinsa, uni ham qo'shing: summa 0, izoh "fayl o'qilmadi, summasini oching".
   izoh: odatda bo'sh. Faqat to'lov o'tmagan, kutilayotgan yoki chek shubhali bo'lsa, juda qisqa sababini yozing.
 
 ovozli_javob: "Ovozli javob: kerak" bo'lsa, javobning ovoz chiqarib o'qiladigan shakli, aks holda bo'sh qator.
@@ -876,38 +878,44 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar, Yandex, Sana, Xodim):
                     and miqdorlar(g["zakaz"]) and miqdorlar(g["zakaz"]) == miqdorlar(ch["zakaz"]))
 
     async def rasm_ol(self, kalit, m):
-        """Ba'zi mijozlar zakazni rasm qilib yuboradi, cheklar esa rasm yoki PDF. Ularni AI o'qiydi. Videodan bitta kadri olinadi."""
+        """Ba'zi mijozlar zakazni rasm yoki fayl qilib yuboradi, cheklar esa rasm, PDF yoki boshqa fayl. Ularni AI o'qiydi. Videodan bitta kadri olinadi."""
         hujjat, foto = getattr(m, "document", None), m.photo[-1] if getattr(m, "photo", None) else None
-        tur = (hujjat.mime_type or "") if hujjat else ""
-        r = foto or (hujjat if tur.startswith("image/") or tur == "application/pdf" and self.claude else None)
+        r = foto or hujjat
+        if hujjat and not foto and not self.claude and not (hujjat.mime_type or "").startswith("image/"):
+            return
         video = getattr(m, "video", None) or getattr(m, "video_note", None)
         asl = r and {"tur": "photo" if foto else "document", "id": r.file_id, "uid": r.file_unique_id,
                      "kim": " ".join(q for q in (m.from_user.full_name, m.from_user.username and "@" + m.from_user.username) if q) if self.d["chatlar"].get(kalit, {}).get("guruh") else ""}
         r = r or (video and video.thumbnail)
-        if not r or (r.file_size or 0) > 5_000_000:
+        if not r:
             return
-        tur = getattr(r, "mime_type", None) or "image/jpeg"
+        x = {"id": r.file_id, "tur": getattr(r, "mime_type", None) or "image/jpeg", "nom": (getattr(hujjat, "file_name", None) or "nomsiz") if hujjat and not foto else "",
+             "katta": (r.file_size or 0) > FAYL_CHEKI, "asl": asl or None}
         if ch := self.d["chatlar"].get(kalit):  # rasmning o'zi xotirada turadi: bot shu payt qayta yoqilsa, shu yozuvdan qayta olinadi
-            ch["kutgan_rasm"] = (ch.get("kutgan_rasm", []) + [{"id": r.file_id, "tur": tur, "asl": asl or None}])[-8:]
+            ch["kutgan_rasm"] = (ch.get("kutgan_rasm", []) + [x])[-8:]
             self.saqla()
         try:
-            b = bytes(await (await r.get_file()).download_as_bytearray())
+            url = await self.fayl_ol(x, r.get_file)
             # Ikkala ro'yxat yonma-yon turadi: AI aytgan tartib raqamidan asl fayl topiladi.
-            self.rasm[kalit] = (self.rasm.get(kalit, []) + [f"data:{tur};base64,{base64.b64encode(b).decode()}"])[-8:]
+            self.rasm[kalit] = (self.rasm.get(kalit, []) + [url])[-8:]
             self.asl_fayl[kalit] = (self.asl_fayl.get(kalit, []) + [asl])[-8:]
         except Exception:
             log.exception("Rasm olinmadi")
+
+    @staticmethod
+    async def fayl_ol(x, get_file):
+        b = b"" if x.get("katta") else bytes(await (await get_file()).download_as_bytearray())
+        return fayl_url(b, x["tur"], x.get("nom", ""))
 
     async def rasm_qayta(self, kutgan, bot):
         """Qayta yoqilishda yoki uzilishda yo'qolgan rasmlar: hammasi Telegramdan boshqatdan olinadi."""
         rasmlar, asllar = [], []
         for x in kutgan:
             try:
-                b = bytes(await (await bot.get_file(x["id"])).download_as_bytearray())
+                rasmlar.append(await self.fayl_ol(x, lambda: bot.get_file(x["id"])))
             except Exception:
                 log.exception("Rasm qayta olinmadi")
                 continue
-            rasmlar.append(f"data:{x['tur']};base64,{base64.b64encode(b).decode()}")
             asllar.append(x["asl"])
         return rasmlar, asllar
 
@@ -1121,13 +1129,7 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar, Yandex, Sana, Xodim):
             except Exception:
                 log.exception("Lichka xabari ishlanmadi: %s", kalit)
 
-    @staticmethod
-    def rasm_bloklari(rasmlar):
-        q = []
-        for x in rasmlar:
-            tur, b64 = x.removeprefix("data:").split(";base64,", 1)
-            q.append({"type": "document" if tur == "application/pdf" else "image", "source": {"type": "base64", "media_type": tur, "data": b64}})
-        return q
+    rasm_bloklari = staticmethod(bloklar)
 
     async def claude_tahlil(self, qoida, savol, rasmlar, sxema=ZAKAZ_SXEMA):
         mazmun = self.rasm_bloklari(rasmlar)
