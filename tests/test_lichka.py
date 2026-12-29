@@ -2171,3 +2171,19 @@ def test_umumiy_akkauntdan_kim_yozgani(s, monkeypatch):
         rahbarli(s, monkeypatch, "2026-12-28T09:05:00+05:00")
         assert await s.l.davomat_video(ichki(None, 77, "HALOL", video_note=N(file_size=1)), s.c) and "o'z akkauntingizdan" in ichkida(s)[-1]
     yur(f)
+
+
+def test_guruhga_bittadan(s):
+    """Tarmoqning filiallari birdan kelsa ham guruhga navbat bilan yoziladi, birining xatosi navbatni to'xtatmaydi."""
+    async def f():
+        ichida, eng, n = 0, 0, 0
+        async def yubor(*a, **k):
+            nonlocal ichida, eng, n
+            ichida += 1; n += 1; eng = max(eng, ichida); bu = n
+            await asyncio.sleep(.01); ichida -= 1
+            if bu == 2: raise L.TelegramError("x")
+            return N(message_id=bu)
+        s.bot.send_message = yubor
+        r = await asyncio.gather(*(s.l.guruhga_yoz(s.bot, {"chat_id": 1, "karta": {}}, f"zakaz {i}") for i in range(5)), return_exceptions=True)
+        assert eng == 1 and n == 5 and sum(isinstance(x, L.TelegramError) for x in r) == 1
+    yur(f)

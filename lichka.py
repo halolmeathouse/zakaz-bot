@@ -503,6 +503,7 @@ CHEK_TUGMA = InlineKeyboardMarkup([[InlineKeyboardButton("✅ Pul tushdi", callb
 class Lichka(Yordamchi, Hisobot, Qolda, Rahbar, Yandex, Sana, Xodim):
     def __init__(self, guruh_id, admin_id, malumot, model, openai_key, papka=".", ai=None, mavzu_id=None, claude=None):
         self.mavzu_id = mavzu_id
+        self.navbat = asyncio.Lock()  # guruhga zakazlar bittadan yoziladi
         self.yandex_id = int(os.environ.get("YANDEX_MAVZU") or 0)  # Yandex orqali ketadigan zakazlar bo'limi
         self.guruh_id, self.admin_id, self.malumot, self.model = guruh_id, admin_id, malumot, model
         self.ovoz_model = os.environ.get("OVOZ_MODEL", "gpt-transcribe")
@@ -991,6 +992,10 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar, Yandex, Sana, Xodim):
             return await bot.send_message(self.admin_id, matn, **k, **ajrat(matn))
         mavzu = self.mavzu(ch)
         k.update(ajrat(matn))
+        async with self.navbat:  # tarmoqning o'nta filiali birdan ketsa Telegram sekinlashadi, javobsiz qolgani ikki marta tushardi
+            return await self._guruhga_yoz(bot, matn, mavzu, k)
+
+    async def _guruhga_yoz(self, bot, matn, mavzu, k):
         try:
             return await bot.send_message(self.guruh_id, matn, message_thread_id=mavzu, **k)
         except BadRequest as e:

@@ -304,7 +304,8 @@ async def xabar(u,c):
 
 def main():
     lichka=Lichka(GURUH_ID,ADMIN_ID,KOMPANIYA_MALUMOT,AI_MODEL,OPENAI_KEY,DATA_DIR,mavzu_id=int(os.environ.get("MAVZU_ID") or 0) or None)
-    app=ApplicationBuilder().token(TOKEN).post_init(lichka.davom).build()
+    # Standart 5 soniyada javob kelmasa xabar "ketmadi" deb qayta yuborilardi, aslida guruhga tushgan bo'lardi.
+    app=ApplicationBuilder().token(TOKEN).read_timeout(40).write_timeout(20).connect_timeout(15).pool_timeout(30).post_init(lichka.davom).build()
     lichka.ula(app)
     conv=ConversationHandler(
         entry_points=[CommandHandler("start",start),CommandHandler("zakaz",zb),MessageHandler(filters.TEXT&~filters.COMMAND&filters.ChatType.PRIVATE,xabar)],
