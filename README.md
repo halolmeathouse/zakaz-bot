@@ -75,7 +75,7 @@ Bittasi yetadi: `ANTHROPIC_API_KEY` (Claude, standart model `claude-opus-5-6`) y
 
 ## Sotuv rahbari
 
-`ISH_JADVALI="telegram_id:dam_kuni"` (0 dushanba ... 6 yakshanba) bo'lsa, bot sotuvchilar guruhida davomat (yumaloq video: kelgan va ketgan vaqt), kunlik jadval, reja so'rash va kunlik nazoratni olib boradi, har topshiriqqa egasini belgilaydi (`rahbar.py`). `NUSXA_ID`: mijoz savoli va shikoyat nusxasi boradigan akkaunt.
+`ISH_JADVALI="telegram_id:dam_kuni"` (0 dushanba ... 6 yakshanba) bo'lsa, bot sotuvchilar guruhida davomat (yumaloq video: kelgan va ketgan vaqt), kunlik jadval, reja so'rash va kunlik nazoratni olib boradi, har topshiriqqa egasini belgilaydi (`rahbar.py`). `TEKSHIRUVCHI="id,kun:id"`: har kuni 7:00, 8:00 va 9:00 da zakazlarni qayta tekshirishi so'raladigan odam. `NUSXA_ID`: mijoz savoli va shikoyat nusxasi boradigan akkaunt.
 
 ## Yandex zakazlari
 

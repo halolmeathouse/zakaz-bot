@@ -1,6 +1,7 @@
 """Sotuv rahbari vazifasi: sotuvchilarning kelish-ketish vaqti (video xabardan), kunlik jadval, reja va hisobot so'rash, topshiriqni egasiga berish.
 
 Yoqish: ISH_JADVALI="telegram_id:dam_kuni,..." (dam kuni 0 dushanba ... 6 yakshanba). Bo'sh bo'lsa, bu qism ishlamaydi.
+Ertalabki zakaz tekshiruvi: TEKSHIRUVCHI="har_kungi_id,kun:id" (masalan shanba kuni boshqa odam: "111,5:222").
 """
 import asyncio
 import html
@@ -47,6 +48,8 @@ class Rahbar(Video):
     def rahbar_sozla(self):
         self.jadval = {k.strip(): int(v) for k, _, v in (x.partition(":") for x in os.environ.get("ISH_JADVALI", "").split(",") if ":" in x)}
         self.jadval = {k: v for k, v in self.jadval.items() if k in self.sotuvchilar}
+        self.tekshiruvchi = {int(k) if b else None: v.strip() for k, b, v in
+                             (x.partition(":") if ":" in x else ("", "", x) for x in os.environ.get("TEKSHIRUVCHI", "").split(",") if x.strip())}
         self.nusxa_id = int(os.environ.get("NUSXA_ID") or 0)  # muammoli vaziyat nusxasi boradigan akkaunt
         self.d.setdefault("davomat", {})
         self.d.setdefault("rejalar", [])
@@ -201,11 +204,19 @@ class Rahbar(Video):
         if self.d["rahbar"].get("kun") != kun:
             self.d["rahbar"] = {**self.d["rahbar"], "kun": kun, "bor": []}
         ishda, bor, soat = self.ishdagilar(), self.d["rahbar"]["bor"], f"{hozir:%H:%M}"
+        for n in (7, 8, 9):
+            if f"tekshiruv{n}" not in bor and f"{n:02}:00" <= soat < f"{n:02}:50":
+                bor.append(f"tekshiruv{n}")
+                self.saqla()
+                await self.zakaz_tekshiruvi(bot, n)
         if not ishda:
             return
         yozuv = self.d["davomat"].get(kun, {})
-        for nom, dan, gacha, ish in (("tanishuv", "08:45", "13:00", self.tanishuv), ("keldi", "09:20", "11:00", self.kelmadi), ("reja", "09:40", "12:00", self.hafta_boshi), ("tushlik", "14:05", "14:45", self.tushlik),
-                                     ("nazorat", "15:30", "16:45", self.nazorat), ("ketdi", "18:25", "19:45", self.ketmadi), ("jadval", "20:00", "23:00", self.jadval_tashla)):
+        for nom, dan, gacha, ish in (("tanishuv", "08:45", "13:00", self.tanishuv),
+                                     ("keldi", "09:20", "10:00", self.kelmadi), ("keldi2", "10:00", "11:00", self.kelmadi), ("keldi3", "11:00", "12:00", self.kelmadi), ("keldi4", "12:00", "13:00", self.kelmadi),
+                                     ("reja", "09:40", "12:00", self.hafta_boshi), ("tushlik", "14:05", "14:45", self.tushlik), ("nazorat", "15:30", "16:45", self.nazorat),
+                                     ("ketdi", "18:05", "18:30", self.ketmadi), ("ketdi2", "18:30", "19:00", self.ketmadi), ("ketdi3", "19:00", "20:00", self.ketmadi), ("ketdi4", "20:00", "20:30", self.ketmadi),
+                                     ("jadval", "20:30", "23:00", self.jadval_tashla)):
             if nom not in bor and dan <= soat < gacha:
                 bor.append(nom)  # avval belgilanadi: xato bo'lsa guruhga qayta-qayta tushmasin
                 self.saqla()
@@ -223,10 +234,30 @@ class Rahbar(Video):
             "🎥 Ishga kelganda ham, ketayotganda ham shu yerga video xabar tashlang, vaqtini yozib boraman\n🎯 Ertalab reja, kechqurun qisqa hisobot so'rayman\n📌 Har topshiriqqa javobgarini belgilayman. Bajarsangiz, tugmani bosing\n\n"
             "Kech qolsangiz yoki dam kerak bo'lsa, Lochin akaga ayting.\n🤖 Donarbek"))
 
+    async def zakaz_tekshiruvi(self, bot, soat):
+        """Ertalab 7, 8 va 9 da bitta odam zakazlar bo'limini boshidan oxirigacha tekshirishi so'raladi."""
+        hozir = self.hozir()
+        dam = self.d["dam_kunlari"].get(f"{hozir:%Y-%m-%d}", [])
+        uid = self.tekshiruvchi.get(hozir.weekday(), self.tekshiruvchi.get(None))
+        if uid in dam:  # Lochin aka shu kunga dam bergan bo'lsa, ishdagi hamkasbi
+            uid = next(iter(self.ishdagilar()), None)
+        if uid not in self.sotuvchilar or "hamma" in dam:
+            return
+        bosh = {7: "ertalabki tekshiruv", 8: "zakazlarni tekshirdingizmi?", 9: "oxirgi eslatma"}[soat]
+        q = [f"🔎 {self.belgi(uid)}, {bosh}\n\"Yangi buyurtmalar\"dagi hamma zakazni qayta ko'rib chiqing. Xatosi bo'lsa to'g'rilab, har birini tasdiqlang"]
+        bugun = f"{hozir:%d.%m}"
+        if soni := len(self.d.get("raqamlar", {}).get(bugun, {})):
+            q.append(f"📦 Bugun chiqadigan: {soni} ta")
+        noaniq = [ch for ch in self.d["chatlar"].values() if ch.get("zakaz") and ch.get("guruh_msg") and self.chati(ch["guruh_msg"]) == self.guruh_id
+                  and bugun in (ch["zakaz"].get("yetkazish") or "") and (ch.get("zakaz_muammosi") or ch["zakaz"].get("noaniq"))]
+        if noaniq:
+            q.append("⚠️ Aniq emas: " + ", ".join(f'<a href="{self.havola(ch["guruh_msg"])}">{html.escape((ch.get("karta") or {}).get("nomi") or ch["ism"])}</a>' for ch in noaniq[:10]))
+        await self.rahbar_yoz(bot, "\n".join(q))
+
     async def kelmadi(self, bot, ishda, yozuv):
         yoq = [u for u in ishda if not yozuv.get(u, {}).get("keldi")]
         if yoq:
-            await self.rahbar_yoz(bot, f"⏰ {', '.join(map(self.belgi, yoq))}, ishga keldingizmi? Kelganingizda video xabar tashlang. {self.video_namuna()}")
+            await self.rahbar_yoz(bot, f"⏰ {', '.join(map(self.belgi, yoq))}, kelish videongiz yo'q. Ishga kelgan bo'lsangiz, hozir tashlang. {self.video_namuna()}" + self.jarima_gapi("11:00"))
 
     async def hafta_boshi(self, bot, ishda, yozuv):
         hozir = self.hozir()
@@ -248,15 +279,40 @@ class Rahbar(Video):
             await self.rahbar_yoz(bot, f"🍽 {', '.join(map(self.belgi, bor))}, tushlik qanday o'tdi, ishga qaytdingizmi?\n💬 {SAVOLLAR[self.hozir().toordinal() % len(SAVOLLAR)]}")
 
     async def ketmadi(self, bot, ishda, yozuv):
-        yoq = [u for u in ishda if yozuv.get(u, {}).get("keldi") and not yozuv[u].get("ketdi")]
+        yoq = [u for u in ishda if not yozuv.get(u, {}).get("ketdi")]  # ertalab video tashlamagandan ham so'raladi
         if yoq:
-            await self.rahbar_yoz(bot, f"🕕 {', '.join(map(self.belgi, yoq))}, ishdan ketayotganda video xabar tashlang va bugun nima qilganingizni qisqa yozing")
+            await self.rahbar_yoz(bot, f"🕕 {', '.join(map(self.belgi, yoq))}, ishdan ketayotganda video xabar tashlang va bugun nima qilganingizni ayting" + self.jarima_gapi("19:00"))
+
+    def jarima_gapi(self, dan):
+        return "\n⚠️ Video bo'lmasa, jarima yoziladi" if f"{self.hozir():%H:%M}" >= dan else ""
+
+    def davomat_jadvali(self, kunlar=7):
+        """Har sotuvchining oxirgi kunlari ustunli jadvalda: kelgan, ketgan vaqti, ishlagan soati, kechikkan daqiqasi."""
+        hozir, bosh, q = self.hozir(), min(self.d["davomat"], default=""), []
+        for uid in self.jadval:
+            qator, videosiz = [f"{'Kun':<10}{'Keldi':<6}{'Ketdi':<6}{'Soat':<5}Kech"], 0
+            for i in range(kunlar - 1, -1, -1):
+                kun = hozir - timedelta(days=i)
+                x, ishda = self.d["davomat"].get(f"{kun:%Y-%m-%d}", {}).get(uid, {}), uid in self.ishdagilar(kun)
+                if f"{kun:%Y-%m-%d}" < bosh:
+                    continue
+                nom = f"{KUNLAR[kun.weekday()]} {kun:%d.%m}"
+                if not x and not ishda:
+                    qator.append(f"{nom:<10}dam")
+                    continue
+                keldi, ketdi = x.get("keldi"), x.get("ketdi")
+                videosiz += (not keldi) + (not ketdi)
+                d = self.ish_daqiqa(x) if keldi and ketdi else None
+                kech = daqiqa(keldi) - daqiqa(KEL) if keldi else 0
+                qator.append(f"{nom:<10}{keldi or ('chala' if x.get('urinish') else '—'):<6}{ketdi or '—':<6}{'' if d is None else f'{d // 60}:{d % 60:02}':<5}{kech if kech > KECH_CHEGARA else ''}".rstrip())
+            q.append(f"<b>{html.escape(self.sotuvchilar[uid])}</b>, tashlanmagan video: {videosiz} ta\n<pre>" + html.escape("\n".join(qator)) + "</pre>")
+        return "\n".join(q)
 
     async def jadval_tashla(self, bot, ishda, yozuv):
         hozir = self.hozir()
         ochiq = {u: len(self.ochiqlari(u)) for u in self.jadval}
-        matn = f"📋 Davomat, {hozir:%d.%m}\n{self.davomat_kuni(hozir)}\n\n📌 Ochiq topshiriqlar: " + ", ".join(f"{self.sotuvchilar[u]} {n} ta" for u, n in ochiq.items())
-        await self.rahbar_yoz(bot, html.escape(matn), disable_notification=True)
+        await self.rahbar_yoz(bot, f"📋 Keldi-ketdi jadvali, {hozir:%d.%m}\n\n{self.davomat_jadvali()}\n📌 Ochiq topshiriqlar: "
+                              + ", ".join(f"{html.escape(self.sotuvchilar[u])} {n} ta" for u, n in ochiq.items()))
 
     async def nazorat(self, bot, ishda, yozuv):
         """Kuniga bitta AI chaqiruvi: rahbar nomidan aniq savol yoki topshiriq."""

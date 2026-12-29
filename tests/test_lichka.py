@@ -1776,8 +1776,12 @@ def test_davomat_video_va_jadval(s, monkeypatch):
         assert "Fatxulla" in ichkida(s)[-1] and "Bunyod" not in ichkida(s)[-1]  # faqat ketish videosi yo'q odam
         n = len(ichkida(s)); await s.l.rahbar_tik(s.bot)
         assert len(ichkida(s)) == n
-        qoy("2026-12-28T20:01:00+05:00"); await s.l.rahbar_tik(s.bot)
-        assert "Bunyod: 09:12 - 18:30, 8 soat 18 daqiqa, 12 daqiqa kech keldi, 30 daqiqa ko'p ishladi" in ichkida(s)[-1] and "Fatxulla: 09:12 - ?" in ichkida(s)[-1]
+        qoy("2026-12-28T19:01:00+05:00"); await s.l.rahbar_tik(s.bot)
+        assert "Fatxulla" in ichkida(s)[-1] and "jarima" in ichkida(s)[-1] and len(ichkida(s)) == n + 1
+        qoy("2026-12-28T20:31:00+05:00"); await s.l.rahbar_tik(s.bot)
+        assert "Du 28.12  09:12 18:30 8:18 12\n" in ichkida(s)[-1] + "\n" or "Du 28.12  09:12 18:30 8:18 12</pre>" in ichkida(s)[-1]
+        assert "Fatxulla</b>, tashlanmagan video: 1 ta" in ichkida(s)[-1] and "Du 28.12  09:12 —     " in ichkida(s)[-1]
+        assert "Bunyod: 09:12 - 18:30, 8 soat 18 daqiqa, 12 daqiqa kech keldi, 30 daqiqa ko'p ishladi" in s.l.davomat_kuni(s.l.hozir())
         assert "Jami" in s.l.davomat_davri(s.l.hozir(), 1)
     yur(f)
 
@@ -2186,4 +2190,33 @@ def test_guruhga_bittadan(s):
         s.bot.send_message = yubor
         r = await asyncio.gather(*(s.l.guruhga_yoz(s.bot, {"chat_id": 1, "karta": {}}, f"zakaz {i}") for i in range(5)), return_exceptions=True)
         assert eng == 1 and n == 5 and sum(isinstance(x, L.TelegramError) for x in r) == 1
+    yur(f)
+
+
+def test_video_qayta_soraladi_va_ertalabki_tekshiruv(s, monkeypatch):
+    async def f():
+        qoy = rahbarli(s, monkeypatch, "2026-12-29T07:01:00+05:00"); s.l.d["rahbar"]["tanishuv"] = True
+        s.l.tekshiruvchi = {None: "6", 5: "5"}
+        await s.l.rahbar_tik(s.bot); await s.l.rahbar_tik(s.bot)
+        assert len(ichkida(s)) == 1 and "Fatxulla" in ichkida(s)[0] and "Yangi buyurtmalar" in ichkida(s)[0]
+        s.l.d["raqamlar"] = {"29.12": {"a": 1, "b": 2}}
+        s.l.d["chatlar"]["x"] = dict(zakaz={"yetkazish": "29.12", "noaniq": "miqdor"}, guruh_msg=15, ism="Ali", karta={"nomi": "Jet"})
+        qoy("2026-12-29T08:00:00+05:00"); await s.l.rahbar_tik(s.bot)
+        assert "Bugun chiqadigan: 2 ta" in ichkida(s)[-1] and ">Jet</a>" in ichkida(s)[-1]
+        for v in ("09:20", "10:00", "11:00", "12:00"):
+            n = len(ichkida(s)); qoy(f"2026-12-29T{v}:00+05:00"); await s.l.rahbar_tik(s.bot)
+            assert any("kelish videongiz yo'q" in y and "Bunyod" in y and "Fatxulla" in y and ("jarima" in y) == (v >= "11:00") for y in ichkida(s)[n:])
+        for v in ("18:05", "18:30", "19:00", "20:00"):  # ertalab video tashlamagandan ham ketish videosi so'raladi
+            n = len(ichkida(s)); qoy(f"2026-12-29T{v}:00+05:00"); await s.l.rahbar_tik(s.bot)
+            assert len(ichkida(s)) == n + 1 and "ketayotganda" in ichkida(s)[-1]
+        qoy("2026-12-29T20:30:00+05:00"); await s.l.rahbar_tik(s.bot)
+        assert "Keldi-ketdi jadvali" in ichkida(s)[-1]
+        n = len(ichkida(s)); qoy("2027-01-02T07:00:00+05:00"); await s.l.rahbar_tik(s.bot)  # shanba
+        assert "Bunyod" in ichkida(s)[-1] and len(ichkida(s)) == n + 1
+        s.l.d["dam_kunlari"]["2027-01-04"] = ["6"]; qoy("2027-01-04T07:00:00+05:00"); await s.l.rahbar_tik(s.bot)
+        assert "Bunyod" in ichkida(s)[-1]
+        n = len(ichkida(s)); s.l.d["dam_kunlari"]["2027-01-05"] = ["hamma"]; qoy("2027-01-05T07:00:00+05:00"); await s.l.rahbar_tik(s.bot)
+        assert len(ichkida(s)) == n
+        s.l.d["davomat"] = {"2026-12-31": {"5": {"keldi": "09:44", "ketdi": "18:10"}}, "2027-01-04": {"5": {"urinish": "09:30"}}}
+        print(s.l.davomat_jadvali())
     yur(f)
