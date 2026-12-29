@@ -1,5 +1,6 @@
 from telegram.error import BadRequest
 import asyncio, json, os, sys
+from datetime import timedelta
 from types import SimpleNamespace as N
 from unittest.mock import AsyncMock
 import pytest
@@ -2143,6 +2144,10 @@ def test_2_1_da_kelgan_chek_buxgalteriyaga_tushadi(s):
         # Suhbat paytida izohsiz tashlangan faylga keyingi gap tegishli
         await yoz(None, document=pdf(3)); await yoz("buni ham tashla", dict(raqam=1, kimdan="Bek"))
         assert s.bot.send_document.call_args.args == (-7, "F3")
+        # 10 daqiqadan eski fayl keyingi buyruqqa qo'shilmaydi
+        await yoz(None, document=pdf(4)); s.l.ichki_fayl = [(v - timedelta(minutes=11), kim, x) for v, kim, x in s.l.ichki_fayl]
+        q = await yoz("Donarbek chekni tashla", dict(raqam=1, kimdan="Bek"))
+        assert "fayl yo'q" in q[1] and "application/pdf" not in q[0]
     yur(f)
 
 

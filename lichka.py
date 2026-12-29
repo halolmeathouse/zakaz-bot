@@ -1752,7 +1752,8 @@ class Lichka(Yordamchi, Hisobot, Qolda, Rahbar, Yandex, Sana, Xodim):
             matn, eski, aniq = "\n".join(x[1] for x in royxat), "\n---\n".join(dict.fromkeys(x[2] for x in royxat if x[2])), any(x[3] for x in royxat)
             async with self.buyruq_qulfi:  # ikki kishi birdan yozsa, navbat bilan
                 fayllar = [javob] if javob and (javob.photo or javob.document) else []
-                fayllar += [x for v, kim, x in self.ichki_fayl if kim == m.from_user.id and (not fayllar or x is m)]
+                fayllar += [x for v, kim, x in self.ichki_fayl if kim == m.from_user.id and (not fayllar or x is m)
+                            and self.hozir() - v < timedelta(minutes=10)]  # eski fayl har buyruqqa qo'shilib, pul yemasin va chek o'rniga ketmasin
                 for x in fayllar:
                     await self.rasm_ol("2+1", x)
                 self.ichki_asl = self.asl_fayl.pop("2+1", [])
