@@ -106,10 +106,11 @@ def test_ozgarish_tahrirlaydi_qabuldan_keyin_yangi_xabar(s):
                        dict(holat="zakaz_ozgardi", javob="", zakaz=z(manzil="Chilonzor"))]
         await s.l.xabar(m(), s.c); await asyncio.sleep(.08)
         await s.l.xabar(m("+998"), s.c); await asyncio.sleep(.08)
-        assert len(guruh(s)) == 1 and "+998" in s.bot.edit_message_text.call_args.args[0]
+        assert "+998" in s.bot.edit_message_text.call_args.args[0]
+        assert len(guruh(s)) == 2 and guruh(s)[1].args[1] == "✏️ Mijoz zakazini o'zgartirdi\n\nTelefon: @ali → Telefon: +998" and guruh(s)[1].kwargs["reply_to_message_id"] == 10
         await bos(s, 10, "menejer:ha")
         await s.l.xabar(m("Chilonzor"), s.c); await asyncio.sleep(.08)
-        assert len(guruh(s)) == 2 and "O'ZGARDI" in guruh(s)[1].args[1]
+        assert "O'ZGARDI" in guruh(s)[-1].args[1]
     yur(f)
 
 
@@ -1294,14 +1295,18 @@ def test_zakazlar_bolimida_faqat_zakaz(s):
         q.from_user = N(id=77, first_name="Begona"); await s.l.qaytar(N(callback_query=q), s.c); assert len(guruh(s)) == 1
         q.from_user = N(id=5, first_name="Bunyod"); await s.l.qaytar(N(callback_query=q), s.c); await s.l.qaytar(N(callback_query=q), s.c)
         assert len(guruh(s)) == 2 and ch()["zakaz"] and ch()["guruh_msg"] != i
-        # Tasdiqlangan zakaz o'zgarsa: eskisi o'chadi, yangisi oddiy zakaz bo'lib turadi
-        i = ch()["guruh_msg"]; await bos(s, i, "menejer:ha")
-        s.ai.navbat = [dict(holat="zakaz_ozgardi", javob="", zakaz=z(mahsulotlar=[{"nomi": "Donar", "miqdor": "30 kg"}])), dict(holat="zakaz_bekor", javob="", zakaz=z())]
-        await s.l.xabar(m("30 kg"), s.c); await asyncio.sleep(.08)
-        assert ochgan()[-1] == i and "O'ZGARDI" not in guruh(s)[-1].args[1] and "yangisini tasdiqlang" in ichkari()[-1]
+        # Tasdiqlangan zakaz o'zgarsa: joyida tahrirlanadi, tagiga nima o'zgargani yoziladi, yangi zakaz bo'lib tushmaydi
+        i, n = ch()["guruh_msg"], len(guruh(s)); await bos(s, i, "menejer:ha")
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z(mahsulotlar=[{"nomi": "Donar", "miqdor": "30 kg"}])), dict(holat="zakaz_bekor", javob="", zakaz=z())]
+        ch()["zakaz_vaqt"] = (__import__("lichka").hozir() - __import__("datetime").timedelta(hours=20)).isoformat()  # 18 soatdan eski bo'lsa ham
+        await s.l.xabar(m("(xabarini tuzatdi) 30 kg"), s.c); await asyncio.sleep(.08)
+        izoh = guruh(s)[-1]
+        assert ch()["guruh_msg"] == i and len(guruh(s)) == n + 1 and izoh.kwargs["reply_to_message_id"] == i and "→ Donar 30 kg" in izoh.args[1]
+        assert "30 kg" in s.bot.edit_message_text.call_args.args[0] and "qayta tasdiqlang" in ichkari()[-1] and "menejer" not in s.l.d["tasdiq"][str(i)]
+        ch()["zakaz_vaqt"] = __import__("lichka").hozir().isoformat()
         i, n = ch()["guruh_msg"], len(guruh(s))
         await s.l.xabar(m("bekor"), s.c); await asyncio.sleep(.08)
-        assert ochgan()[-1] == i and "bekor qildi" in ichkari()[-1] and len(guruh(s)) == n and not ch()["zakaz"]
+        assert i in ochgan() and "bekor qildi" in ichkari()[-1] and len(guruh(s)) == n and not ch()["zakaz"]
     yur(f)
 
 
@@ -2224,4 +2229,36 @@ def test_video_qayta_soraladi_va_ertalabki_tekshiruv(s, monkeypatch):
         assert len(ichkida(s)) == n
         s.l.d["davomat"] = {"2026-12-31": {"5": {"keldi": "09:44", "ketdi": "18:10"}}, "2027-01-04": {"5": {"urinish": "09:30"}}}
         print(s.l.davomat_jadvali())
+    yur(f)
+
+
+def test_guruhsiz_mijoz_va_ochirilgan_zakaz(s):
+    """Guruhsiz mijoz zakazi faqat 2+1 ga tushadi. Guruhdagisi o'chirilgan zakaz o'zgarsa, qayta tashlanmaydi."""
+    async def f():
+        s.l.topshiriq_id, s.l.sotuvchilar = -8, {"5": "Bunyod"}
+        s.l.d["chatlar"][KALIT] = dict(tarix=[], zakaz=None, karta={"nomi": "Komil"}, yangi_mijoz=False, guruhsiz=True)
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="Qabul qilindi", zakaz=z())]
+        await s.l.xabar(m("20 kg"), s.c); await asyncio.sleep(.08)
+        assert not guruh(s) and not mijoz(s) and "guruhga tashlamadim" in ichkida(s)[-1] and "20 kg" in ichkida(s)[-1]
+        s.l.d["chatlar"][KALIT].update(guruhsiz=False, zakaz=None)
+        s.ai.navbat = [dict(holat="yangi_zakaz", javob="", zakaz=z()), dict(holat="zakaz_ozgardi", javob="", zakaz=z(mahsulotlar=[{"nomi": "Donar", "miqdor": "30 kg"}]))]
+        await s.l.xabar(m("20 kg"), s.c); await asyncio.sleep(.08)
+        n = len(guruh(s)); s.bot.edit_message_text.side_effect = BadRequest("Message to edit not found")
+        await s.l.xabar(m("30 kg"), s.c); await asyncio.sleep(.08)
+        assert n == 1 and len(guruh(s)) == 1 and "guruhdagisi o'chirilgan" in ichkida(s)[-1]
+    yur(f)
+
+
+def test_ovozli_xabar_va_guruhsiz_asbobi(s):
+    async def f():
+        s.l.topshiriq_id, s.l.sotuvchilar, s.l.eleven, s.l.ayt = -8, {"5": "Bunyod"}, "k", AsyncMock(return_value=b"ogg")
+        s.l.d["chatlar"][KALIT] = dict(tarix=[], zakaz=None, ism="Ali", chat_id=MIJOZ)
+        ish = lambda nom, x: s.l.asbob_ishlat(nom, x, ichki("x"), s.bot)
+        s.bot.send_voice.return_value = N(message_id=9100)
+        assert "ketdi" in await ish("ovozli_xabar", {"matn": "Salom"})
+        assert s.bot.send_voice.call_args.args[0] == -8 and s.bot.send_voice.call_args.kwargs["caption"] == "Salom"
+        s.l.ayt.side_effect = RuntimeError("x")
+        assert "ketmadi" in await ish("ovozli_xabar", {"matn": "Salom"}) and s.bot.send_voice.call_count == 1
+        await ish("guruhsiz", {"mijoz": KALIT, "guruhsiz": True})
+        assert s.l.d["chatlar"][KALIT]["guruhsiz"]
     yur(f)

@@ -85,6 +85,8 @@ ASBOBLAR = [
     asbob("karta", "Mijoz kartasini to'ldiradi yoki tuzatadi. Faqat aytilgan maydonlarni bering. Telegramda topilmagan mijoz uchun id: nom:Mijoz nomi.", ["mijoz"], mijoz=MIJOZ, nomi=(str, "do'kon nomi"), manzil=(str, "manzil"), telefon=(str, "telefon"), izoh=(str, "doimiy izoh"), lokatsiya=(str, "Google yoki Yandex xarita linki"), filial=(str, "lokatsiya bitta filialniki bo'lsa, filial nomi")),
     asbob("elon", "Bot barcha mijozlarga javobida hisobga oladigan e'lon (bayram kunlari kabi). Avvalgisi o'rniga yoziladi, bo'sh matn uni o'chiradi. Mijozlarga o'zi xabar bo'lib ketmaydi.", ["matn"], matn=(str, "e'lonning to'liq matni")),
     asbob("jim", "Bitta mijozga bot javob yozishini to'xtatadi yoki qayta yoqadi. Zakazi tushaveradi.", ["mijoz", "jim"], mijoz=MIJOZ, jim=(bool, "true: javob yozmasin")),
+    asbob("guruhsiz", "Bitta mijozning zakazlari sotuv guruhiga tushmasin, faqat shu guruhga xabar bo'lib kelsin, yoki yana tushsin.", ["mijoz", "guruhsiz"], mijoz=MIJOZ, guruhsiz=(bool, "true: guruhga tushmasin")),
+    asbob("ovozli_xabar", "Shu guruhga ovozli xabar yuboradi, matni tagida turadi. Faqat ovozli qilib aytish so'ralsa.", ["matn"], matn=(str, "gapiriladigan matn, 500 belgigacha, sonlar so'z bilan, linksiz")),
     asbob("guruhga_yoz", "Sotuv guruhining bo'limiga xabar yozadi (zakazdan boshqa).", ["bolim", "matn"], bolim=(str, "muammolar yoki buyurtmalar"), matn=(str, "xabar")),
     asbob("xabarimni_ochir", "Botning shu guruhdagi o'z xabarini o'chiradi. Boshqalarning xabarini o'chirib bo'lmaydi.", ["raqam"], raqam=(int, "xabar raqami (#)")),
     asbob("davomat", "Sotuvchilarning kelish, ketish vaqti, ishlagan soati va kechikishi jadvali.", ["dan", "kunlar"], dan=(str, "birinchi kun, 2026-12-21"), kunlar=(int, "necha kun, 1-31")),
@@ -270,6 +272,21 @@ class Yordamchi:
             y = await bot.send_message(m.chat.id, f'👋 <a href="tg://user?id={x["odam"]}">{html.escape(ism)}</a>, {html.escape(x["matn"][:1000])}', parse_mode="HTML")
             self.ichki_yoz(y.message_id, "bot", f"{ism}, {x['matn']}")
             return "Belgilandi"
+        if nom == "guruhsiz":
+            chatlar[x["mijoz"]]["guruhsiz"] = x["guruhsiz"]
+            return await self.ozgardi(m, bot, f"{self.mijoz_qatori(x['mijoz'])[:60]}: zakazlari " + ("faqat 2+1 ga tushadi" if x["guruhsiz"] else "yana sotuv guruhiga tushadi"))
+        if nom == "ovozli_xabar":
+            matn = x["matn"].strip()[:590]
+            if not matn or not self.eleven:
+                return "Ovoz yoqilmagan yoki matn bo'sh, ovozli xabar ketmadi"
+            try:
+                tovush = await self.ayt(matn, self.xodim_ovozi(m.from_user.id, ""))
+            except Exception:
+                log.exception("Guruhga ovozli xabar tayyorlanmadi")
+                return "Ovoz tayyorlanmadi, ovozli xabar ketmadi. Matn bilan javob bering"
+            y = await bot.send_voice(m.chat.id, tovush, caption=matn, reply_to_message_id=m.message_id, allow_sending_without_reply=True)
+            self.ichki_yoz(y.message_id, "bot", matn, m.from_user.id)
+            return "Ovozli xabar guruhga ketdi, matnini takrorlamang"
         if nom == "eslatma":
             return await ish(matn=x["matn"], muddat=x["muddat"])
         if nom in ("eslatma_ochir", "qoida_ochir"):
